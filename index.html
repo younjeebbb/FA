@@ -94,8 +94,8 @@ U.forEach(u=>{u.exam=u.exam||null});
 let cur=load('fc_cur',null);
 let decks=load('fc_decks',[]);
 const prog=()=>U[cur].progress;
-let S=null, view='home', note='', busy=false;
-let pi=0,pt=null,E=null,order=load('fc_order','shuffle'),Q=null,pqs=load('fc_pq',[]),imgs={},pqState={},imgBusy={},PC='',pqcs=load('fc_pqc',[]),R=null,rsc='all',mvMsg='';
+let S=null, view='menu', note='', busy=false;
+let pi=0,pt=null,E=null,order=load('fc_order','shuffle'),Q=null,pqs=load('fc_pq',[]),imgs={},pqState={},imgBusy={},PC='',pqcs=load('fc_pqc',[]),R=null,rsc='all',mvMsg='',rex=load('fc_rex',{d:[],p:[]});
 const avatar=(i,btn)=>{
   const ph=U[i].photo;
   if(!btn)return ph?`<img class="av" src="${ph}" alt="">`:'';
@@ -237,9 +237,9 @@ function render(){
   renderWho();
   $('footer').style.display=cur===null?'none':'flex';
   if(cur===null)return pick();
+  if(view==='menu')return menu();
   if(view==='add')return add();
   if(view==='study')return study();
-  if(view==='exam')return examView();
   if(view==='pq')return pqChapters();
   if(view==='pqc')return pqList();
   if(view==='rnd')return rndView();
@@ -250,9 +250,15 @@ function pick(){
   app.innerHTML=(note?`<p class="hint">${esc(note)}</p>`:'')+`<h2 style="font-size:28px">기말 뿌시자</h2><div class="users">`+U.map((u,i)=>
     `<div>${avatar(i,true)}<button class="big pri" data-act="user" data-i="${i}">${esc(u.name)}</button><button class="ghost" data-act="rename" data-i="${i}">이름</button></div>`).join('')+`</div>${U.length<4?'<button data-act="uadd">＋ 이용자 추가</button>':''}<p class="hint">동그라미를 눌러 프로필 사진을 올릴 수 있어요.</p><input type="file" id="pf" accept="image/*" hidden>`;
 }
+function menu(){
+  app.innerHTML=`<h2 style="font-size:24px;margin:0 0 14px">메뉴</h2><div class="users">
+  <div><button class="big pri" data-act="fc">플래시카드<br><small>단원별 카드 학습</small></button></div>
+  <div><button class="big pri" data-act="pq">그림 퀴즈<br><small>그림 속 빈칸 단답형</small></button></div>
+  <div><button class="big pri" data-act="rnd">랜덤 20문제<br><small>카드와 그림 퀴즈에서 뽑기</small></button></div></div>`;
+}
 function home(){
   const p=prog();
-  app.innerHTML=(note?`<p class="hint">${esc(note)}</p>`:'')+`<div class="bar"><h2>단원</h2><div class="row"><button data-act="exam">시험</button><button data-act="pq">그림 퀴즈</button><button data-act="rnd">랜덤 20</button><button class="pri" data-act="add">단원 추가</button></div></div>`+
+  app.innerHTML=(note?`<p class="hint">${esc(note)}</p>`:'')+`<div class="bar"><h2>플래시카드</h2><div class="row"><button data-act="menu">돌아가기</button><button class="pri" data-act="add">단원 추가</button></div></div>`+
   (decks.length?`<div class="row" style="align-items:center;margin-bottom:12px"><span style="color:var(--mute)">카드 순서</span><div class="seg" role="group" aria-label="카드 순서"><button data-act="order" data-v="shuffle" class="${order==='shuffle'?'on':''}">셔플</button><button data-act="order" data-v="seq" class="${order==='seq'?'on':''}">순서대로</button></div></div>`:'')+
   (decks.length?decks.map(d=>{
     const k=d.cards.filter(c=>p[c.id]===1).length,n=d.cards.length,pct=n?Math.round(k/n*100):0;
@@ -306,7 +312,7 @@ const boxStyle=b=>`left:${b.x*100}%;top:${b.y*100}%;width:${b.w*100}%;height:${b
 const inCh=(p,id)=>id===''?!pqcs.some(c=>c.id===p.c):p.c===id;
 function pqChapters(){
   const rows=[...pqcs,...(pqs.some(p=>inCh(p,''))?[{id:'',name:'미분류'}]:[])];
-  app.innerHTML=`<div class="bar"><h2>그림 퀴즈</h2><div class="row"><button data-act="home">돌아가기</button><button class="pri" data-act="pqcadd">단원 추가</button></div></div>`+
+  app.innerHTML=`<div class="bar"><h2>그림 퀴즈</h2><div class="row"><button data-act="menu">돌아가기</button><button class="pri" data-act="pqcadd">단원 추가</button></div></div>`+
   (rows.length?rows.map(c=>`<section class="ch"><div class="ch-h"><h3>${esc(c.name)}</h3><span>${pqs.filter(p=>inCh(p,c.id)).length}개</span></div><div class="row" style="margin-top:10px"><button class="pri" data-act="pqopen" data-id="${c.id}">열기</button>${c.id?`<button class="ghost" data-act="pqcren" data-id="${c.id}">이름 수정</button><button class="ghost" data-act="pqcdel" data-id="${c.id}">단원 삭제</button>`:`<button class="ghost" data-act="pqcren" data-id="">단원 이름 정하기</button>`}</div></section>`).join(''):`<p class="empty">아직 단원이 없어요. 단원 추가로 만들어 주세요.</p>`);
 }
 function pqList(){
@@ -370,18 +376,16 @@ async function loadPqImg(id){
 }
 
 /* ---------- 랜덤 20문제 (문제 먼저, 정답은 마지막에) ---------- */
-const nm=x=>String(x).trim().replace(/\s+/g,' ');
-function rndScopes(){
-  const m=new Map(),get=n=>{const k=nm(n);if(!m.has(k))m.set(k,{name:k,cards:0,pics:0});return m.get(k)};
-  decks.forEach(d=>{get(d.name).cards+=d.cards.length});
-  pqcs.forEach(c=>{get(c.name).pics+=pqs.filter(p=>p.c===c.id).length});
-  return [...m.values()].filter(x=>x.cards+x.pics>0);
-}
-function rndPool(sc){
+const picCh=p=>pqcs.some(c=>c.id===p.c)?p.c:'';
+function rndPool(){
   const pool=[];
-  decks.filter(d=>sc==='all'||nm(d.name)===sc).forEach(d=>d.cards.forEach(c=>pool.push({t:'card',q:c.q,a:c.a})));
-  pqs.filter(p=>{if(sc==='all')return true;const c=pqcs.find(x=>x.id===p.c);return c&&nm(c.name)===sc}).forEach(p=>pool.push({t:'pic',id:p.id,boxes:p.boxes}));
+  decks.filter(d=>!rex.d.includes(d.id)).forEach(d=>d.cards.forEach(c=>pool.push({t:'card',q:c.q,a:c.a})));
+  pqs.filter(p=>!rex.p.includes(picCh(p))).forEach(p=>pool.push({t:'pic',id:p.id,boxes:p.boxes}));
   return pool;
+}
+function rCountText(){
+  const pl=rndPool(),c=pl.filter(x=>x.t==='card').length,g=pl.length-c;
+  return pl.length?`선택한 범위: 카드 ${c}장 · 그림 ${g}개`+(pl.length>20?' → 이 중 20문제를 무작위로 뽑아요':''):'선택한 단원이 없어요.';
 }
 const rndStage=(x,show)=>`<div class="stage" style="cursor:default"><img src="${imgs[x.id]}" alt="">`+x.boxes.map((b,i)=>`<div class="bx${show?'':' cover'}" style="${boxStyle(b)}">${L(i)}</div>`).join('')+`</div>`;
 const rbusy={};
@@ -394,13 +398,15 @@ async function loadRndImg(id){
   if(a)a.innerHTML=imgs[id]&&x?rndStage(x,R.show):'<p class="empty">사진을 불러오지 못했어요.</p>';
 }
 function rndView(){
-  const sc=rndScopes(),cn=decks.reduce((n,d)=>n+d.cards.length,0);
-  if(rsc!=='all'&&!sc.some(x=>x.name===rsc))rsc='all';
-  const lab=(c,p)=>[c&&`카드 ${c}장`,p&&`그림 ${p}개`].filter(Boolean).join(' · ');
-  app.innerHTML=`<div class="bar"><h2>랜덤 20문제</h2><button data-act="home">돌아가기</button></div>
-  <section class="ch"><label for="rs" style="margin-top:0">범위</label>
-  <select id="rs"><option value="all"${rsc==='all'?' selected':''}>전체 단원 (${lab(cn,pqs.length)||'없음'})</option>${sc.map(x=>`<option value="${esc(x.name)}"${rsc===x.name?' selected':''}>${esc(x.name)} (${lab(x.cards,x.pics)})</option>`).join('')}</select>
-  <p class="hint" style="text-align:left">플래시카드와 그림 퀴즈에서 함께 뽑아요. 이름이 같은 단원은 합쳐져요.</p>
+  const ds=decks.filter(d=>d.cards.length);
+  const pc=[...pqcs.map(c=>({id:c.id,name:c.name,n:pqs.filter(p=>p.c===c.id).length})),{id:'',name:'미분류',n:pqs.filter(p=>picCh(p)==='').length}].filter(x=>x.n>0);
+  const box=(k,id,name,n,u)=>`<label class="ck"><input type="checkbox" data-rk="${k}" data-id="${esc(id)}"${rex[k].includes(id)?'':' checked'}> ${esc(name)} <small style="color:var(--mute)">(${n}${u})</small></label>`;
+  const grp=(title,k,items)=>items.length?`<div class="ch-h" style="margin-top:14px"><b>${title}</b><span><button class="ghost" data-act="rall" data-k="${k}" data-v="1">전체 선택</button><button class="ghost" data-act="rall" data-k="${k}" data-v="0">전체 해제</button></span></div><div class="row" style="margin-top:8px">${items.join('')}</div>`:'';
+  app.innerHTML=`<div class="bar"><h2>랜덤 20문제</h2><button data-act="menu">돌아가기</button></div>
+  <section class="ch"><p style="margin:0;color:var(--mute)">플래시카드 단원과 그림 퀴즈 단원을 각각 여러 개 골라서 뽑을 수 있어요.</p>`+
+  grp('플래시카드 단원','d',ds.map(d=>box('d',d.id,d.name,d.cards.length,'장')))+
+  grp('그림 퀴즈 단원','p',pc.map(c=>box('p',c.id,c.name,c.n,'개')))+
+  `<p class="hint" id="rcount" style="text-align:left;margin-top:14px">${rCountText()}</p>
   <div class="row" style="margin-top:8px"><button class="pri" data-act="rndgo">${R?'다시 뽑기':'뽑기'}</button></div></section>`+
   (R?R.items.map((x,k)=>x.t==='pic'
     ?`<section class="ch"><div class="qn">${k+1}번 · 그림</div><div id="ri-${x.id}">${imgs[x.id]?rndStage(x,R.show):'<p class="empty">사진 불러오는 중…</p>'}</div>${R.show?`<p class="ex"><small>정답</small><br>${x.boxes.map((b,i)=>`${L(i)}) ${esc(b.a)}`).join('\n')}</p>`:''}</section>`
@@ -408,79 +414,7 @@ function rndView(){
   if(R)R.items.filter(x=>x.t==='pic'&&!imgs[x.id]).forEach(x=>loadRndImg(x.id));
 }
 
-/* ---------- 시험 (O/X, 1회 응시) ---------- */
 const shuffle=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
-function ranks(){
-  const r=U.map((u,i)=>({i,e:u.exam})).sort((a,b)=>!a.e?(b.e?1:0):!b.e?-1:b.e.s-a.e.s||a.e.ts-b.e.ts);
-  let rank=0,prev=null;
-  return r.map((x,k)=>{
-    if(x.e&&(prev===null||x.e.s!==prev))rank=k+1;
-    if(x.e)prev=x.e.s;
-    const u=U[x.i];
-    return `<div class="rk${x.i===cur?' me':''}"><span class="rn">${x.e?rank+'위':'-'}</span>${u.photo?`<img class="av" src="${u.photo}" alt="">`:`<span class="av">${esc(u.name.slice(0,1))}</span>`}<span class="nm">${esc(u.name)}</span><span>${x.e?`<b>${x.e.s}점</b> <small>/ ${x.e.t}문제</small>`:'<small>아직 응시 안 함</small>'}</span></div>`;
-  }).join('');
-}
-function examView(){
-  if(E&&E.phase==='run')return examRun();
-  if(U[cur].exam)return examDone(U[cur].exam);
-  examIntro();
-}
-function examIntro(){
-  const sv=load('fc_exam_'+cur,null);
-  const ds=decks.filter(d=>d.cards.length),total=ds.reduce((n,d)=>n+d.cards.length,0);
-  app.innerHTML=`<div class="bar"><h2>시험</h2><button data-act="home">돌아가기</button></div>`+(sv
-  ?`<section class="ch"><p style="margin:0 0 12px">풀던 시험이 있어요. 이어서 풀 수 있어요.</p><button class="pri" data-act="exstart">이어서 풀기</button></section>`
-  :`<section class="ch"><p style="margin:0 0 12px">시험은 한번만 볼수있고 플카에서 랜덤으로 20문제가 뽑힙니당 사람마다 다르게 뽑힐수있습니당</p>
-  <label for="sc" style="margin-top:0">범위</label>
-  <select id="sc"><option value="all">전체 단원 (${total}장)</option>${ds.map(d=>`<option value="${d.id}">${esc(d.name)} (${d.cards.length}장)</option>`).join('')}</select>
-  <div class="row" style="margin-top:14px"><button class="pri" data-act="exstart">시험 시작</button></div></section>`)+`<h3 style="margin:18px 0 8px">순위</h3>`+ranks();
-}
-function startExam(){
-  if(U[cur].exam)return alert('이미 응시했어요. 시험은 한 번만 볼 수 있어요.');
-  const sv=load('fc_exam_'+cur,null);
-  if(sv){E={items:sv.items,ans:sv.ans,phase:'run'};return render()}
-  const sc=$('#sc').value;
-  const all=decks.flatMap(d=>d.cards.map(c=>({q:c.q,a:c.a,d:d.id})));
-  const pool=sc==='all'?all:all.filter(c=>c.d===sc);
-  if(!pool.length)return alert('시험을 볼 카드가 없어요.');
-  const items=shuffle(pool).slice(0,20).map(c=>{
-    const ox=oxOf(c.a);
-    if(ox)return{q:c.q,a:c.a,ox:true,isTrue:ox==='O'};
-    let shown=c.a,isTrue=true;
-    if(Math.random()<.5){
-      const pl=all.filter(x=>!oxOf(x.a)&&x.a!==c.a);
-      let cand=pl.filter(x=>x.d===c.d);
-      if(!cand.length)cand=pl;
-      if(cand.length){shown=cand[Math.floor(Math.random()*cand.length)].a;isTrue=false}
-    }
-    return{q:c.q,a:c.a,shown,isTrue};
-  });
-  E={items,ans:items.map(()=>null),phase:'run'};
-  save('fc_exam_'+cur,{items,ans:E.ans});render();
-}
-function examRun(){
-  const n=E.items.length;
-  app.innerHTML=`<div class="bar sticky"><h2>시험</h2><span id="pg">${E.ans.filter(a=>a!==null).length} / ${n} 풀었어요</span></div>`+
-  E.items.map((x,k)=>`<section class="ch" id="q${k}"><div class="qn">${k+1}번</div><div style="white-space:pre-wrap">${esc(x.q)}</div>${x.ox?'<div style="height:12px"></div>':`<div class="shown">${esc(x.shown)}</div>`}
-  <div class="row"><label class="ck"><input type="checkbox" data-k="${k}" data-v="1"${E.ans[k]===true?' checked':''}> O 맞아요</label><label class="ck"><input type="checkbox" data-k="${k}" data-v="0"${E.ans[k]===false?' checked':''}> X 틀려요</label></div></section>`).join('')+
-  `<button class="pri" data-act="exsubmit" style="width:100%;padding:14px">제출하기</button>`;
-}
-function submitExam(){
-  const un=E.ans.map((a,k)=>a===null?k:-1).filter(k=>k>=0);
-  if(un.length){alert(`아직 안 푼 문제가 ${un.length}개 있어요. (${un.slice(0,5).map(k=>k+1).join(', ')}번${un.length>5?' 등':''})`);const el=$('#q'+un[0]);if(el&&el.scrollIntoView)el.scrollIntoView({block:'center'});return}
-  if(!confirm('제출하면 다시 응시할 수 없어요. 제출할까요?'))return;
-  const items=E.items.map((x,k)=>({q:x.q,a:x.a,...(x.ox?{ox:true}:{shown:x.shown}),isTrue:x.isTrue,ans:E.ans[k]}));
-  const rec={s:items.filter(x=>x.ans===x.isTrue).length,t:items.length,ts:Date.now(),items};
-  U[cur].exam=rec;save('fc_U',U);localStorage.removeItem('fc_exam_'+cur);send({[`users/${cur}/exam`]:rec});
-  E=null;render();window.scrollTo(0,0);
-  pull().then(()=>{if(view==='exam'&&!E)render()}).catch(()=>{});
-}
-function examDone(rec){
-  const wrong=rec.items.map((x,k)=>({x,k})).filter(o=>o.x.ans!==o.x.isTrue);
-  app.innerHTML=`<div class="bar"><h2>시험 결과</h2><button data-act="home">돌아가기</button></div>
-  <section class="ch"><div style="font-size:40px;font-weight:700">${rec.s}점 <span style="font-size:20px;color:var(--mute)">/ ${rec.t}문제</span></div><p style="margin:4px 0 0;color:var(--mute)">${wrong.length?wrong.length+'문제를 틀렸어요.':'전부 맞혔어요!'}</p></section>
-  <h3 style="margin:18px 0 8px">순위</h3>${ranks()}`+(wrong.length?`<h3 style="margin:18px 0 8px">틀린 문제 (${wrong.length})</h3>`+wrong.map(o=>`<section class="ch"><div class="qn">${o.k+1}번</div><div style="white-space:pre-wrap">${esc(o.x.q)}</div>${o.x.ox?`<p class="wr"><small>내 선택은 ${o.x.ans?'O':'X'}였어요.</small></p>`:`<p class="wr">제시된 답: ${esc(o.x.shown)}<br><small>이 답은 ${o.x.isTrue?'맞는':'틀린'} 답이었고, 내 선택은 ${o.x.ans?'O':'X'}였어요.</small></p>`}<p class="ex"><small>정답·해설</small><br>${esc(o.x.a)}</p></section>`).join(''):'');
-}
 
 /* ---------- 동작 ---------- */
 function startStudy(id,m){
@@ -504,7 +438,7 @@ function mark(v){
 app.addEventListener('click',async e=>{
   const t=e.target.closest('[data-act]');if(!t)return;
   const a=t.dataset.act,id=t.dataset.id,i=+t.dataset.i;
-  if(a==='user'){cur=i;save('fc_cur',cur);view='home';render()}
+  if(a==='user'){cur=i;save('fc_cur',cur);view='menu';render()}
   else if(a==='uadd'){
     if(U.length>=4)return alert('이용자는 최대 4명까지예요.');
     const n=prompt('새 이용자 이름');
@@ -517,12 +451,11 @@ app.addEventListener('click',async e=>{
   else if(a==='photo'){pi=i;$('#pf').click()}
   else if(a==='rename'){const n=prompt('이름을 입력하세요',U[i].name);if(n&&n.trim()){U[i].name=n.trim();save('fc_U',U);send({[`users/${i}/name`]:U[i].name});render()}}
   else if(a==='add'){view='add';render()}
+  else if(a==='menu'){view='menu';render()}
+  else if(a==='fc'){view='home';render()}
   else if(a==='home'){view='home';render()}
   else if(a==='study')startStudy(id,t.dataset.m);
-  else if(a==='exam'){view='exam';E=null;render();try{await pull();if(view==='exam'&&!E)render()}catch(err){}}
-  else if(a==='exstart')startExam();
-  else if(a==='exsubmit')submitExam();
-  else if(a==='pq'){Q=null;mvMsg='';view='pq';render();try{await pull();if(view==='pq')render()}catch(err){}}
+    else if(a==='pq'){Q=null;mvMsg='';view='pq';render();try{await pull();if(view==='pq')render()}catch(err){}}
   else if(a==='pqopen'){PC=id;mvMsg='';view='pqc';render()}
   else if(a==='pqback'){view='pqc';render()}
   else if(a==='pqcadd'){
@@ -554,11 +487,11 @@ app.addEventListener('click',async e=>{
   }
   else if(a==='rnd'){R=null;view='rnd';render();try{await pull();if(view==='rnd'&&!R)render()}catch(err){}}
   else if(a==='rndgo'){
-    rsc=$('#rs').value;
-    const pool=rndPool(rsc);
-    if(!pool.length)return alert('뽑을 문제가 없어요.');
+    const pool=rndPool();
+    if(!pool.length)return alert('뽑을 단원을 하나 이상 선택해 주세요.');
     R={items:shuffle(pool).slice(0,20),show:false};render();
   }
+  else if(a==='rall'){const k=t.dataset.k,ids=k==='d'?decks.map(d=>d.id):[...pqcs.map(c=>c.id),''];rex[k]=t.dataset.v==='1'?[]:ids;save('fc_rex',rex);render()}
   else if(a==='rndshow'){R.show=true;render()}
   else if(a==='pqnew'){Q={img:'',boxes:[]};view='pqedit';render()}
   else if(a==='pqundo'){Q.boxes.pop();pqBoxes()}
@@ -596,20 +529,17 @@ app.addEventListener('click',async e=>{
   }
 });
 app.addEventListener('change',e=>{
-  if(e.target.dataset.k!==undefined&&E&&E.phase==='run'){
-    const k=+e.target.dataset.k,v=e.target.dataset.v==='1';
-    if(e.target.checked){E.ans[k]=v;app.querySelectorAll(`input[data-k="${k}"]`).forEach(c=>{if(c!==e.target)c.checked=false})}else E.ans[k]=null;
-    save('fc_exam_'+cur,{items:E.items,ans:E.ans});
-    $('#pg').textContent=E.ans.filter(a=>a!==null).length+' / '+E.items.length+' 풀었어요';
-    return;
-  }
   if(e.target.dataset.mv!==undefined){
     const t=e.target.value,p=pqs.find(x=>x.id===e.target.dataset.mv),c=pqcs.find(x=>x.id===t);
     if(!p||!c)return;
     p.c=t;save('fc_pq',pqs);send({['pq/'+p.id+'/c']:t});
     mvMsg=`그림 퀴즈를 '${c.name}' 단원으로 옮겼어요.`;render();return;
   }
-  if(e.target.id==='rs'){rsc=e.target.value;return}
+  if(e.target.dataset.rk!==undefined){
+    const ex=rex[e.target.dataset.rk],id=e.target.dataset.id,i=ex.indexOf(id);
+    if(e.target.checked){if(i>=0)ex.splice(i,1)}else if(i<0)ex.push(id);
+    save('fc_rex',rex);$('#rcount').textContent=rCountText();return;
+  }
   if(e.target.id==='pimg'&&e.target.files[0]&&Q){
     const img=new Image(),u=URL.createObjectURL(e.target.files[0]);
     img.onload=()=>{const m=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*m);c.height=Math.round(img.height*m);
@@ -644,7 +574,7 @@ document.addEventListener('keydown',e=>{
 /* ---------- 관리자 설정 ---------- */
 $('#rel').onclick=sync;
 window.addEventListener('online',flush);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view!=='study'&&view!=='pqedit'&&view!=='pq'&&view!=='pqc'&&!(view==='exam'&&E))sync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view!=='study'&&view!=='pqedit'&&view!=='pq'&&view!=='pqc')sync()});
 render();
 sync();
 </script>
