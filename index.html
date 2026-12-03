@@ -66,6 +66,8 @@ select{width:100%;font:inherit;color:var(--ink);background:var(--panel);border:1
 .arow{display:flex;align-items:center;gap:8px;margin:8px 0}.arow b{width:30px}.arow input{flex:1}.arow span{flex:1;white-space:pre-wrap}
 .pqg{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
 @media(max-width:560px){.pqg{grid-template-columns:1fr}}
+.obar{position:sticky;top:var(--hh,0px);z-index:6;display:flex;align-items:center;gap:10px;padding:8px 0;margin-bottom:8px;background:var(--bg)}.obar span{color:var(--mute)}
+header{position:sticky;top:0;z-index:7;flex-wrap:wrap}
 @media(prefers-reduced-motion:reduce){.card{transition:none}.card.flip{transform:none}}
 </style>
 </head>
@@ -95,7 +97,7 @@ let cur=load('fc_cur',null);
 let decks=load('fc_decks',[]);
 const prog=()=>U[cur].progress;
 let S=null, view='menu', note='', busy=false;
-let pi=0,pt=null,E=null,order=load('fc_order','shuffle'),Q=null,pqs=load('fc_pq',[]),imgs={},pqState={},imgBusy={},PC='',pqcs=load('fc_pqc',[]),R=null,rsc='all',mvMsg='',rex=load('fc_rex',{d:[],p:[]}),addMode='paste',addName='',addText='';
+let pi=0,pt=null,E=null,order=load('fc_order','shuffle'),Q=null,pqs=load('fc_pq',[]),imgs={},pqState={},imgBusy={},PC='',pqcs=load('fc_pqc',[]),R=null,rsc='all',mvMsg='',rex=load('fc_rex',{d:[],p:[]}),addMode='paste',addName='',addText='',mergeSel=load('fc_merge',[]);
 const avatar=(i,btn)=>{
   const ph=U[i].photo;
   if(!btn)return ph?`<img class="av" src="${ph}" alt="">`:'';
@@ -231,13 +233,15 @@ function parse(text){
 
 /* ---------- 화면 ---------- */
 function renderWho(){
-  $('#who').innerHTML=cur===null?'':`${avatar(cur)}<span>${esc(U[cur].name)}</span><button class="ghost" data-act="switch">이용자 변경</button>`;
+  $('#who').innerHTML=cur===null?'':`${view!=='menu'?'<button data-act="back">← 뒤로</button>':''}${avatar(cur)}<span>${esc(U[cur].name)}</span><button class="ghost" data-act="switch">이용자 변경</button>`;
 }
+const setHH=()=>{try{document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px')}catch(e){}};
 function render(){
-  renderWho();
+  renderWho();setHH();
   $('footer').style.display=cur===null?'none':'flex';
   if(cur===null)return pick();
   if(view==='menu')return menu();
+  if(view==='merge')return mergeView();
   if(view==='add')return add();
   if(view==='study')return study();
   if(view==='pq')return pqChapters();
@@ -253,13 +257,13 @@ function pick(){
 function menu(){
   app.innerHTML=`<h2 style="font-size:24px;margin:0 0 14px">메뉴</h2><div class="users">
   <div><button class="big pri" data-act="fc">플래시카드<br><small>단원별 카드 학습</small></button></div>
+  <div><button class="big pri" data-act="merge">플래시카드 합치기<br><small>여러 단원을 합쳐서 학습</small></button></div>
   <div><button class="big pri" data-act="pq">그림 퀴즈<br><small>그림 속 빈칸 단답형</small></button></div>
   <div><button class="big pri" data-act="rnd">랜덤 20문제<br><small>카드와 그림 퀴즈에서 뽑기</small></button></div></div>`;
 }
 function home(){
   const p=prog();
-  app.innerHTML=(note?`<p class="hint">${esc(note)}</p>`:'')+`<div class="bar"><h2>플래시카드</h2><div class="row"><button data-act="menu">돌아가기</button><button class="pri" data-act="add">단원 추가</button></div></div>`+
-  (decks.length?`<div class="row" style="align-items:center;margin-bottom:12px"><span style="color:var(--mute)">카드 순서</span><div class="seg" role="group" aria-label="카드 순서"><button data-act="order" data-v="shuffle" class="${order==='shuffle'?'on':''}">셔플</button><button data-act="order" data-v="seq" class="${order==='seq'?'on':''}">순서대로</button></div></div>`:'')+
+  app.innerHTML=orderBar()+(note?`<p class="hint">${esc(note)}</p>`:'')+`<div class="bar"><h2>플래시카드</h2><div class="row"><button data-act="menu">돌아가기</button><button class="pri" data-act="add">단원 추가</button></div></div>`+
   (decks.length?decks.map(d=>{
     const k=d.cards.filter(c=>p[c.id]===1).length,n=d.cards.length,pct=n?Math.round(k/n*100):0;
     return `<section class="ch"><div class="ch-h"><h3>${esc(d.name)}</h3><span>${k}/${n} 암기 (${pct}%)</span></div>
@@ -310,16 +314,38 @@ function preview(){
   const c=parse($('#tx').value);
   $('#pv').innerHTML=c.length?`<b>${c.length}장</b>으로 분류했어요. 미리보기:<ol>`+c.slice(0,4).map(x=>`<li><b>${esc(x.q.slice(0,60))}</b> → ${esc(x.a.slice(0,60))}</li>`).join('')+`</ol>`:($('#tx').value.trim()?'카드를 찾지 못했어요. 형식을 확인해 주세요.':'');
 }
+const orderBar=()=>`<div class="obar"><span>카드 순서</span><div class="seg" role="group" aria-label="카드 순서"><button data-act="order" data-v="shuffle" class="${order==='shuffle'?'on':''}">셔플</button><button data-act="order" data-v="seq" class="${order==='seq'?'on':''}">순서대로</button></div></div>`;
+function reorderRest(){
+  const done=S.queue.slice(0,S.i),rest=S.queue.slice(S.i),idx=new Map(S.orig.map((c,i)=>[c.id,i]));
+  S.queue=done.concat(order==='shuffle'?shuffle(rest):rest.sort((x,y)=>idx.get(x.id)-idx.get(y.id)));
+  S.flip=false;
+}
 function study(){
+  const mg=S.key==='merge';
   if(S.i>=S.queue.length){
-    app.innerHTML=`<div class="bar"><h2>${esc(S.deck.name)}</h2></div><section class="ch"><h3>끝!</h3><p>알아요 ${S.k}장, 모르겠어요 ${S.u}장</p>
-    <div class="row"><button class="pri" data-act="study" data-id="${S.deck.id}" data-m="weak">못 외운 카드 다시</button><button data-act="prev">이전으로 돌아가기</button><button data-act="home">단원 목록</button></div></section>`;return;
+    app.innerHTML=orderBar()+`<div class="bar"><h2>${esc(S.title)}</h2></div><section class="ch"><h3>끝!</h3><p>알아요 ${S.k}장, 모르겠어요 ${S.u}장</p>
+    <div class="row"><button class="pri" data-act="study" data-id="${S.key}" data-m="weak">못 외운 카드 다시</button><button data-act="prev">이전으로 돌아가기</button><button data-act="${mg?'merge':'home'}">${mg?'합치기 화면':'단원 목록'}</button></div></section>`;return;
   }
   const c=S.queue[S.i];
-  app.innerHTML=`<div class="count"><span>${esc(S.deck.name)} · ${S.order==='shuffle'?'셔플':'순서대로'}</span><span>${S.i+1} / ${S.queue.length}</span></div>
+  app.innerHTML=orderBar()+`<div class="count"><span>${esc(S.title)}</span><span>${S.i+1} / ${S.queue.length}</span></div>
   <div class="card ${S.flip?'flip':''}" data-act="flip" tabindex="0" role="button" aria-label="카드 뒤집기"><small>${S.flip?'정답':'문제'}</small><div>${esc(S.flip?c.a:c.q)}</div></div>
   ${S.flip?`<div class="act"><button class="u" data-act="mark" data-v="2">모르겠어요</button><button class="k" data-act="mark" data-v="1">알아요</button></div>`:''}
-  ${S.i>0?'<button data-act="prev" style="width:100%;margin-top:10px">← 이전으로 돌아가기</button>':''}<p class="hint">스페이스: 뒤집기 · ← 모르겠어요 · → 알아요 · ↑ 이전으로</p><div class="row" style="justify-content:center;margin-top:8px"><button class="ghost" data-act="home">그만하기</button></div>`;
+  ${S.i>0?'<button data-act="prev" style="width:100%;margin-top:10px">← 이전으로 돌아가기</button>':''}<p class="hint">스페이스: 뒤집기 · ← 모르겠어요 · → 알아요 · ↑ 이전으로</p><div class="row" style="justify-content:center;margin-top:8px"><button class="ghost" data-act="${mg?'merge':'home'}">그만하기</button></div>`;
+}
+function mergeCount(){
+  const p=prog(),sel=decks.filter(d=>d.cards.length&&mergeSel.includes(d.id));
+  if(!sel.length)return '선택한 단원이 없어요.';
+  const n=sel.reduce((a,d)=>a+d.cards.length,0),k=sel.reduce((a,d)=>a+d.cards.filter(c=>p[c.id]===1).length,0);
+  return `선택한 단원 ${sel.length}개 · 카드 ${n}장 (암기 ${k}장)`;
+}
+function mergeView(){
+  const ds=decks.filter(d=>d.cards.length);
+  app.innerHTML=orderBar()+`<div class="bar"><h2>플래시카드 합치기</h2><button data-act="menu">돌아가기</button></div>
+  <section class="ch"><p style="margin:0;color:var(--mute)">합칠 단원을 체크하면 한 덩어리의 카드로 학습할 수 있어요.</p>
+  <div class="ch-h" style="margin-top:14px"><b>단원</b><span><button class="ghost" data-act="mall" data-v="1">전체 선택</button><button class="ghost" data-act="mall" data-v="0">전체 해제</button></span></div>
+  <div class="row" style="margin-top:8px">${ds.length?ds.map(d=>`<label class="ck"><input type="checkbox" data-mk="${d.id}"${mergeSel.includes(d.id)?' checked':''}> ${esc(d.name)} <small style="color:var(--mute)">(${d.cards.length}장)</small></label>`).join(''):'<p class="empty">아직 단원이 없어요.</p>'}</div>
+  <p class="hint" id="mcount" style="text-align:left;margin-top:14px">${mergeCount()}</p>
+  <div class="row" style="margin-top:8px"><button class="pri" data-act="study" data-id="merge" data-m="all">합쳐서 전체 학습</button><button data-act="study" data-id="merge" data-m="weak">아직 못 외운 카드만</button></div></section>`;
 }
 
 /* ---------- 그림 퀴즈 (단답형) ---------- */
@@ -434,12 +460,15 @@ function rndView(){
 const shuffle=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
 
 /* ---------- 동작 ---------- */
-function startStudy(id,m){
-  const d=decks.find(x=>x.id===id),p=prog();
-  let q=d.cards.filter(c=>m==='all'||p[c.id]!==1);
+function startStudy(key,m){
+  const ds=key==='merge'?decks.filter(d=>mergeSel.includes(d.id)&&d.cards.length):[decks.find(x=>x.id===key)].filter(Boolean);
+  if(!ds.length){alert('합칠 단원을 하나 이상 선택해 주세요.');return}
+  const p=prog();
+  let q=ds.flatMap(d=>d.cards).filter(c=>m==='all'||p[c.id]!==1);
   if(!q.length){alert('모든 카드를 외웠어요! 전체 학습으로 복습해 보세요.');return}
+  const orig=[...q];
   if(order==='shuffle')q=shuffle(q);
-  S={deck:d,queue:q,i:0,flip:false,k:0,u:0,order,hist:[]};view='study';render();
+  S={key,title:key==='merge'?`합친 카드 (${ds.length}개 단원)`:ds[0].name,queue:q,orig,i:0,flip:false,k:0,u:0,hist:[]};view='study';render();
 }
 function prevCard(){
   const h=S.hist.pop();if(!h)return;
@@ -470,6 +499,8 @@ app.addEventListener('click',async e=>{
   else if(a==='add'){view='add';addName='';addText='';render()}
   else if(a==='menu'){view='menu';render()}
   else if(a==='fc'){view='home';render()}
+  else if(a==='merge'){view='merge';render()}
+  else if(a==='mall'){mergeSel=t.dataset.v==='1'?decks.filter(d=>d.cards.length).map(d=>d.id):[];save('fc_merge',mergeSel);render()}
   else if(a==='home'){view='home';render()}
   else if(a==='study')startStudy(id,t.dataset.m);
     else if(a==='pq'){Q=null;mvMsg='';view='pq';render();try{await pull();if(view==='pq')render()}catch(err){}}
@@ -526,7 +557,7 @@ app.addEventListener('click',async e=>{
   else if(a==='pqgrade'){pqSt(id).done=true;pqRefresh(id)}
   else if(a==='pqfix'){pqSt(id).fix[i]=true;pqRefresh(id)}
   else if(a==='pqretry'){pqState[id]={ans:[],done:false,fix:[]};pqRefresh(id)}
-  else if(a==='order'){order=t.dataset.v;save('fc_order',order);render()}
+  else if(a==='order'){order=t.dataset.v;save('fc_order',order);if(S&&view==='study'&&S.i<S.queue.length)reorderRest();render()}
   else if(a==='prev')prevCard();
   else if(a==='flip'){S.flip=!S.flip;render()}
   else if(a==='mark')mark(+t.dataset.v);
@@ -554,6 +585,11 @@ app.addEventListener('click',async e=>{
   }
 });
 app.addEventListener('change',e=>{
+  if(e.target.dataset.mk!==undefined){
+    const id=e.target.dataset.mk,i=mergeSel.indexOf(id);
+    if(e.target.checked){if(i<0)mergeSel.push(id)}else if(i>=0)mergeSel.splice(i,1);
+    save('fc_merge',mergeSel);$('#mcount').textContent=mergeCount();return;
+  }
   if(e.target.dataset.mv!==undefined){
     const t=e.target.value,p=pqs.find(x=>x.id===e.target.dataset.mv),c=pqcs.find(x=>x.id===t);
     if(!p||!c)return;
@@ -584,7 +620,15 @@ app.addEventListener('input',e=>{
   if(d.pa!==undefined&&Q)Q.boxes[+d.pa].a=e.target.value;
   else if(d.sa!==undefined)pqSt(d.q).ans[+d.sa]=e.target.value;
 });
-$('#who').addEventListener('click',e=>{if(e.target.dataset.act==='switch'){cur=null;save('fc_cur',null);view='home';render()}});
+function goBack(){
+  if(view==='study')view=S&&S.key==='merge'?'merge':'home';
+  else if(view==='pqedit'){Q=null;view='pqc'}
+  else if(view==='pqc'){mvMsg='';view='pq'}
+  else{const up={home:'menu',add:'home',merge:'menu',pq:'menu',rnd:'menu'};if(up[view])view=up[view]}
+  render();window.scrollTo(0,0);
+}
+$('#who').addEventListener('click',e=>{const a=e.target.dataset.act;if(a==='switch'){cur=null;save('fc_cur',null);view='home';render()}else if(a==='back')goBack()});
+window.addEventListener('resize',setHH);
 const goMain=()=>{cur=null;save('fc_cur',null);view='home';E=null;S=null;render();window.scrollTo(0,0)};
 $('#logo').addEventListener('click',goMain);
 $('#logo').addEventListener('keydown',e=>{if(e.key==='Enter')goMain()});
