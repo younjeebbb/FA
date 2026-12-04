@@ -68,6 +68,7 @@ select{width:100%;font:inherit;color:var(--ink);background:var(--panel);border:1
 @media(max-width:560px){.pqg{grid-template-columns:1fr}}
 .obar{position:sticky;top:var(--hh,0px);z-index:6;display:flex;align-items:center;gap:10px;padding:8px 0;margin-bottom:8px;background:var(--bg)}.obar span{color:var(--mute)}
 header{position:sticky;top:0;z-index:7;flex-wrap:wrap}
+.card .bx{font-size:clamp(12px,3vw,22px)}
 @media(prefers-reduced-motion:reduce){.card{transition:none}.card.flip{transform:none}}
 </style>
 </head>
@@ -97,7 +98,7 @@ let cur=load('fc_cur',null);
 let decks=load('fc_decks',[]);
 const prog=()=>U[cur].progress;
 let S=null, view='menu', note='', busy=false;
-let pi=0,pt=null,E=null,order=load('fc_order','shuffle'),Q=null,pqs=load('fc_pq',[]),imgs={},pqState={},imgBusy={},PC='',pqcs=load('fc_pqc',[]),R=null,rsc='all',mvMsg='',rex=load('fc_rex',{d:[],p:[]}),addMode='paste',addName='',addText='',mergeSel=load('fc_merge',[]);
+let pi=0,pt=null,E=null,order=load('fc_order','shuffle'),Q=null,pqs=load('fc_pq',[]),imgs={},pqState={},imgBusy={},PC='',pqcs=load('fc_pqc',[]),R=null,rsc='all',mvMsg='',rex=load('fc_rex',{d:[],p:[]}),addMode='paste',addName='',addText='',mergeSel=load('fc_merge',[]),mergePic=load('fc_mergep',[]);
 const avatar=(i,btn)=>{
   const ph=U[i].photo;
   if(!btn)return ph?`<img class="av" src="${ph}" alt="">`:'';
@@ -328,23 +329,41 @@ function study(){
   }
   const c=S.queue[S.i];
   app.innerHTML=orderBar()+`<div class="count"><span>${esc(S.title)}</span><span>${S.i+1} / ${S.queue.length}</span></div>
-  <div class="card ${S.flip?'flip':''}" data-act="flip" tabindex="0" role="button" aria-label="카드 뒤집기"><small>${S.flip?'정답':'문제'}</small><div>${esc(S.flip?c.a:c.q)}</div></div>
+  <div class="card ${S.flip?'flip':''}" data-act="flip" tabindex="0" role="button" aria-label="카드 뒤집기"><small>${S.flip?'정답':'문제'}</small>${c.t==='pic'?picFace(c,S.flip):`<div>${esc(S.flip?c.a:c.q)}</div>`}</div>
   ${S.flip?`<div class="act"><button class="u" data-act="mark" data-v="2">모르겠어요</button><button class="k" data-act="mark" data-v="1">알아요</button></div>`:''}
   ${S.i>0?'<button data-act="prev" style="width:100%;margin-top:10px">← 이전으로 돌아가기</button>':''}<p class="hint">스페이스: 뒤집기 · ← 모르겠어요 · → 알아요 · ↑ 이전으로</p><div class="row" style="justify-content:center;margin-top:8px"><button class="ghost" data-act="${mg?'merge':'home'}">그만하기</button></div>`;
+  S.queue.slice(S.i,S.i+3).forEach(x=>{if(x.t==='pic'&&!imgs[x.pid])loadStudyImg(x.pid)});
+}
+const picGroups=()=>[...pqcs.map(c=>({id:c.id,name:c.name,n:pqs.filter(p=>picCh(p)===c.id).length})),{id:'',name:'미분류',n:pqs.filter(p=>picCh(p)==='').length}].filter(g=>g.n>0);
+function picFace(c,back){
+  const x={id:c.pid,boxes:c.boxes};
+  return `<div id="si-${c.pid}">${imgs[c.pid]?rndStage(x,back):'<p class="empty">사진 불러오는 중…</p>'}</div>`+(back?`<div style="margin-top:12px">${c.boxes.map((b,i)=>`${L(i)}) ${esc(b.a)}`).join('\n')}</div>`:'');
+}
+async function loadStudyImg(id){
+  if(rbusy[id])return;rbusy[id]=1;
+  try{imgs[id]=await dbReq('GET',undefined,'pqimg/'+id)}catch(e){}
+  rbusy[id]=0;
+  if(view!=='study'||!S)return;
+  const c=S.queue[S.i];
+  if(c&&c.t==='pic'&&c.pid===id){const a=$('#si-'+id);if(a)a.innerHTML=imgs[id]?rndStage({id,boxes:c.boxes},S.flip):'<p class="empty">사진을 불러오지 못했어요.</p>'}
 }
 function mergeCount(){
-  const p=prog(),sel=decks.filter(d=>d.cards.length&&mergeSel.includes(d.id));
-  if(!sel.length)return '선택한 단원이 없어요.';
-  const n=sel.reduce((a,d)=>a+d.cards.length,0),k=sel.reduce((a,d)=>a+d.cards.filter(c=>p[c.id]===1).length,0);
-  return `선택한 단원 ${sel.length}개 · 카드 ${n}장 (암기 ${k}장)`;
+  const p=prog(),sel=decks.filter(d=>d.cards.length&&mergeSel.includes(d.id)),pics=pqs.filter(x=>mergePic.includes(picCh(x)));
+  const pgs=picGroups().filter(g=>mergePic.includes(g.id)).length;
+  if(!sel.length&&!pics.length)return '선택한 단원이 없어요.';
+  const cn=sel.reduce((a,d)=>a+d.cards.length,0),k=sel.reduce((a,d)=>a+d.cards.filter(c=>p[c.id]===1).length,0)+pics.filter(x=>p['pq_'+x.id]===1).length;
+  return `선택한 단원 ${sel.length+pgs}개 · 카드 ${cn}장 · 그림 ${pics.length}개 (암기 ${k}장)`;
 }
 function mergeView(){
-  const ds=decks.filter(d=>d.cards.length);
+  const ds=decks.filter(d=>d.cards.length),pg=picGroups();
+  const bx=(attr,id,name,n,u,on)=>`<label class="ck"><input type="checkbox" ${attr}="${esc(id)}"${on?' checked':''}> ${esc(name)} <small style="color:var(--mute)">(${n}${u})</small></label>`;
+  const grp=(title,act,items)=>items.length?`<div class="ch-h" style="margin-top:14px"><b>${title}</b><span><button class="ghost" data-act="${act}" data-v="1">전체 선택</button><button class="ghost" data-act="${act}" data-v="0">전체 해제</button></span></div><div class="row" style="margin-top:8px">${items.join('')}</div>`:'';
   app.innerHTML=orderBar()+`<div class="bar"><h2>플래시카드 합치기</h2><button data-act="menu">돌아가기</button></div>
-  <section class="ch"><p style="margin:0;color:var(--mute)">합칠 단원을 체크하면 한 덩어리의 카드로 학습할 수 있어요.</p>
-  <div class="ch-h" style="margin-top:14px"><b>단원</b><span><button class="ghost" data-act="mall" data-v="1">전체 선택</button><button class="ghost" data-act="mall" data-v="0">전체 해제</button></span></div>
-  <div class="row" style="margin-top:8px">${ds.length?ds.map(d=>`<label class="ck"><input type="checkbox" data-mk="${d.id}"${mergeSel.includes(d.id)?' checked':''}> ${esc(d.name)} <small style="color:var(--mute)">(${d.cards.length}장)</small></label>`).join(''):'<p class="empty">아직 단원이 없어요.</p>'}</div>
-  <p class="hint" id="mcount" style="text-align:left;margin-top:14px">${mergeCount()}</p>
+  <section class="ch"><p style="margin:0;color:var(--mute)">합칠 단원을 체크하면 한 덩어리의 카드로 학습할 수 있어요. 그림 퀴즈는 그림 한 장이 카드 한 장이고, 뒷면에 정답이 한꺼번에 나와요.</p>`+
+  (ds.length||pg.length?'':'<p class="empty">아직 단원이 없어요.</p>')+
+  grp('플래시카드 단원','mall',ds.map(d=>bx('data-mk',d.id,d.name,d.cards.length,'장',mergeSel.includes(d.id))))+
+  grp('그림 퀴즈 단원','mallp',pg.map(g=>bx('data-mp',g.id,g.name,g.n,'개',mergePic.includes(g.id))))+
+  `<p class="hint" id="mcount" style="text-align:left;margin-top:14px">${mergeCount()}</p>
   <div class="row" style="margin-top:8px"><button class="pri" data-act="study" data-id="merge" data-m="all">합쳐서 전체 학습</button><button data-act="study" data-id="merge" data-m="weak">아직 못 외운 카드만</button></div></section>`;
 }
 
@@ -461,14 +480,18 @@ const shuffle=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1])
 
 /* ---------- 동작 ---------- */
 function startStudy(key,m){
-  const ds=key==='merge'?decks.filter(d=>mergeSel.includes(d.id)&&d.cards.length):[decks.find(x=>x.id===key)].filter(Boolean);
-  if(!ds.length){alert('합칠 단원을 하나 이상 선택해 주세요.');return}
+  let ds,pics=[];
+  if(key==='merge'){
+    ds=decks.filter(d=>mergeSel.includes(d.id)&&d.cards.length);
+    pics=[...pqcs.map(c=>c.id),''].filter(id=>mergePic.includes(id)).flatMap(id=>pqs.filter(x=>picCh(x)===id)).map(x=>({id:'pq_'+x.id,t:'pic',pid:x.id,boxes:x.boxes}));
+  }else ds=[decks.find(x=>x.id===key)].filter(Boolean);
+  if(!ds.length&&!pics.length){alert('합칠 단원을 하나 이상 선택해 주세요.');return}
   const p=prog();
-  let q=ds.flatMap(d=>d.cards).filter(c=>m==='all'||p[c.id]!==1);
+  let q=[...ds.flatMap(d=>d.cards),...pics].filter(c=>m==='all'||p[c.id]!==1);
   if(!q.length){alert('모든 카드를 외웠어요! 전체 학습으로 복습해 보세요.');return}
   const orig=[...q];
   if(order==='shuffle')q=shuffle(q);
-  S={key,title:key==='merge'?`합친 카드 (${ds.length}개 단원)`:ds[0].name,queue:q,orig,i:0,flip:false,k:0,u:0,hist:[]};view='study';render();
+  S={key,title:key==='merge'?'합친 카드':ds[0].name,queue:q,orig,i:0,flip:false,k:0,u:0,hist:[]};view='study';render();
 }
 function prevCard(){
   const h=S.hist.pop();if(!h)return;
@@ -500,6 +523,7 @@ app.addEventListener('click',async e=>{
   else if(a==='menu'){view='menu';render()}
   else if(a==='fc'){view='home';render()}
   else if(a==='merge'){view='merge';render()}
+  else if(a==='mallp'){mergePic=t.dataset.v==='1'?picGroups().map(g=>g.id):[];save('fc_mergep',mergePic);render()}
   else if(a==='mall'){mergeSel=t.dataset.v==='1'?decks.filter(d=>d.cards.length).map(d=>d.id):[];save('fc_merge',mergeSel);render()}
   else if(a==='home'){view='home';render()}
   else if(a==='study')startStudy(id,t.dataset.m);
@@ -585,6 +609,11 @@ app.addEventListener('click',async e=>{
   }
 });
 app.addEventListener('change',e=>{
+  if(e.target.dataset.mp!==undefined){
+    const id=e.target.dataset.mp,i=mergePic.indexOf(id);
+    if(e.target.checked){if(i<0)mergePic.push(id)}else if(i>=0)mergePic.splice(i,1);
+    save('fc_mergep',mergePic);$('#mcount').textContent=mergeCount();return;
+  }
   if(e.target.dataset.mk!==undefined){
     const id=e.target.dataset.mk,i=mergeSel.indexOf(id);
     if(e.target.checked){if(i<0)mergeSel.push(id)}else if(i>=0)mergeSel.splice(i,1);
