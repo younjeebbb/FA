@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>이영상 기말대비</title>
+<title>wawa imagings</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#2a2a2a;--panel:#363636;--ink:#fff;--mute:#b8b8b8;--line:#505050;--acc:#fdebb4;--accfg:#2a1008;--ok:#7fd1a4;--no:#ff8a80;color-scheme:dark}
@@ -36,7 +36,7 @@ label{display:block;font-weight:500;margin:12px 0 6px}
 </style>
 </head>
 <body>
-<header><button id="back" hidden>← 뒤로</button><b>이영상 기말대비</b></header>
+<header><button id="back" hidden>← 뒤로</button><b>wawa imagings</b></header>
 <main id="app"></main>
 <script>
 const DB='https://fucking-ad-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -59,7 +59,7 @@ function bar(){
   `</div>`+(tab==='study'?`<div class="row" style="margin-bottom:12px"><button class="g" data-a="shuf">순서: ${shuf?'섞기':'순서대로'}</button></div>`:'');
 }
 function menu(){
-  app.innerHTML=`<h2 style="margin-top:0">이영상 기말대비</h2>`+Object.entries(SEC).map(([k,[n,d]])=>`<button class="big pri" data-go="${k}">${n}<small>${d}</small></button>`).join('')+`<p><a href="index.html">← 플래시카드 앱으로</a></p>`;
+  app.innerHTML=`<h2 style="margin-top:0">이영상 기말대비</h2>`+Object.entries(SEC).map(([k,[n,d]])=>`<button class="big pri" data-go="${k}">${n}<small>${d}</small></button>`).join('')+`<p><a href="index.html">← 메인페이지로</a></p>`;
 }
 function study(){
   const L=data[sec];
