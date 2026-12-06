@@ -183,8 +183,10 @@ const oxOf=a=>{
 };
 function parse(text){
   const lines=text.replace(/\r/g,'').split('\n');
-  const qRe=/^\s*(?:\d+\s*[.)]\s*)?(?:Q|문제|질문)\s*\d*\s*[:：.)]\s*/i;
-  const aRe=/^\s*(?:A|정답|답)\s*[:：]\s*/i;
+  const qRe=/^\s*(?:\d+\s*[.)]\s*)?[\[【(]?\s*(?:Q|문제|질문)\s*\d*\s*(?:[:：.)]|[\]】)])\s*[:：]?\s*/i;
+  const aWeak=/^\s*[\[【(]?\s*(?:A|정답|답)\s*(?:[:：.)]|[\]】)])\s*[:：]?\s*/i;
+  const aStrong=/^\s*[\[【(]?\s*(?:A|정답|답)\s*(?:[:：]|[\]】])\s*[:：]?\s*/i;
+  const inlineA=/\s+(?:(?:정답|답)\s*[:：]|[\[【]\s*(?:정답|답)\s*[\]】])\s*/;
   const cards=[];
   const push=(q,a)=>{q=q.trim();a=a.trim();if(q&&a)cards.push({q,a})};
 
@@ -201,12 +203,16 @@ function parse(text){
     }
   }
 
-  // 1) Q:/A:, 문제:/정답: 형식
-  if(lines.some(l=>qRe.test(l))&&lines.some(l=>aRe.test(l))){
+  // 1) Q:/A:, 문제:/답:, [문제]/[답], 한 줄 "문제: … 답: …" 형식
+  if(lines.some(l=>qRe.test(l))&&lines.some(l=>aWeak.test(l)||(qRe.test(l)&&inlineA.test(l.replace(qRe,''))))){
     let q=null,a=null,m='';
     for(const l of lines){
-      if(qRe.test(l)){if(q!==null)push(q,a||'');q=l.replace(qRe,'');a='';m='q'}
-      else if(aRe.test(l)&&q!==null){a=l.replace(aRe,'');m='a'}
+      if(qRe.test(l)){
+        if(q!==null)push(q,a||'');
+        const t=l.replace(qRe,''),i=t.search(inlineA);
+        if(i>=0){q=t.slice(0,i);a=t.slice(i).replace(inlineA,'');m='a'}else{q=t;a='';m='q'}
+      }
+      else if(q!==null&&(m==='q'?aWeak:aStrong).test(l)){a=l.replace(m==='q'?aWeak:aStrong,'');m='a'}
       else if(q!==null){if(m==='a')a+='\n'+l;else q+='\n'+l}
     }
     if(q!==null)push(q,a||'');
@@ -260,7 +266,8 @@ function menu(){
   <div><button class="big pri" data-act="fc">플래시카드<br><small>단원별 카드 학습</small></button></div>
   <div><button class="big pri" data-act="merge">플래시카드 합치기<br><small>여러 단원을 합쳐서 학습</small></button></div>
   <div><button class="big pri" data-act="pq">그림 퀴즈<br><small>그림 속 빈칸 단답형</small></button></div>
-  <div><button class="big pri" data-act="rnd">랜덤 20문제<br><small>카드와 그림 퀴즈에서 뽑기</small></button></div></div>`;
+  <div><button class="big pri" data-act="rnd">랜덤 20문제<br><small>카드와 그림 퀴즈에서 뽑기</small></button></div>
+  <div><button class="big pri" data-act="wawa">이영상 기말대비<br><small>JB · 그림퀴즈 · 판독대비 · OX</small></button></div></div>`;
 }
 function home(){
   const p=prog();
@@ -289,7 +296,13 @@ function add(){
 문제 문장 (탭) 답: O
 문제 문장 (탭) 답: X (설명)
 
-답 칸 안에 줄바꿈이나 ppt 쪽수가 들어 있어도 괜찮아요.</pre></details>
+답 칸 안에 줄바꿈이나 ppt 쪽수가 들어 있어도 괜찮아요.
+
+이런 표기도 인식해요.
+문제: 위염의 가장 흔한 원인균은?
+답: Helicobacter pylori
+
+(한 줄로 "문제: … 답: …" 도 되고, [문제] [답] 표기나 Q. A. 표기도 돼요)</pre></details>
   <div class="pv" id="pv"></div>
   <button class="pri" data-act="saveadd">카드 저장</button>
   <p class="hint">이미 있는 단원 이름을 쓰면 새 카드만 추가돼요(같은 문제는 건너뜀).</p>`
@@ -387,9 +400,18 @@ function pqList(){
   <div class="pqg" style="margin-top:10px"><div id="pi-${p.id}">${imgs[p.id]?pqStageHtml(p):'<p class="empty">사진 불러오는 중…</p>'}</div><div id="pr-${p.id}">${pqRight(p)}</div></div></section>`).join(''):`<p class="empty">아직 그림 퀴즈가 없어요.</p>`);
   list.forEach(p=>{if(!imgs[p.id])loadPqImg(p.id)});
 }
+function setPqImage(f){
+  if(!Q)return;
+  if(Q.boxes.length&&!confirm('사진을 바꾸면 그려 둔 박스가 지워져요. 바꿀까요?'))return;
+  const img=new Image(),u=URL.createObjectURL(f);
+  img.onload=()=>{const m=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*m);c.height=Math.round(img.height*m);
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+    Q.img=c.toDataURL('image/jpeg',.8);Q.boxes=[];URL.revokeObjectURL(u);pqStage()};
+  img.src=u;
+}
 function pqEdit(){
   app.innerHTML=`<div class="bar"><h2>그림 퀴즈 만들기</h2><button data-act="pqback">돌아가기</button></div>
-  <label for="pimg" style="margin-top:0">사진</label><input type="file" id="pimg" accept="image/*"><div id="pst"></div>`;
+  <label for="pimg" style="margin-top:0">사진</label><input type="file" id="pimg" accept="image/*"><div class="row" style="margin-top:6px"><button data-act="pqclip">클립보드 사진 붙여넣기</button></div><p class="hint" style="text-align:left">⌘/Ctrl+V로 붙여넣어도 돼요.</p><div id="pst"></div>`;
   pqStage();
 }
 function pqBoxes(){
@@ -521,6 +543,7 @@ app.addEventListener('click',async e=>{
   else if(a==='rename'){const n=prompt('이름을 입력하세요',U[i].name);if(n&&n.trim()){U[i].name=n.trim();save('fc_U',U);send({[`users/${i}/name`]:U[i].name});render()}}
   else if(a==='add'){view='add';addName='';addText='';render()}
   else if(a==='menu'){view='menu';render()}
+  else if(a==='wawa'){location.href='wawa_imagings.html'}
   else if(a==='fc'){view='home';render()}
   else if(a==='merge'){view='merge';render()}
   else if(a==='mallp'){mergePic=t.dataset.v==='1'?picGroups().map(g=>g.id):[];save('fc_mergep',mergePic);render()}
@@ -566,6 +589,14 @@ app.addEventListener('click',async e=>{
   else if(a==='rall'){const k=t.dataset.k,ids=k==='d'?decks.map(d=>d.id):[...pqcs.map(c=>c.id),''];rex[k]=t.dataset.v==='1'?[]:ids;save('fc_rex',rex);render()}
   else if(a==='rndshow'){R.show=true;render()}
   else if(a==='pqnew'){Q={img:'',boxes:[]};view='pqedit';render()}
+  else if(a==='pqclip'){
+    if(!navigator.clipboard||!navigator.clipboard.read)return alert('이 브라우저에서는 붙여넣기 버튼을 쓸 수 없어요. 사진 선택으로 올려 주세요.');
+    let b=null;
+    try{for(const it of await navigator.clipboard.read()){const ty=it.types.find(x=>x.startsWith('image/'));if(ty){b=await it.getType(ty);break}}}
+    catch(err){return alert('붙여넣기를 허용해 주세요. 안 되면 사진 선택으로 올려 주세요.')}
+    if(!b)return alert('클립보드에 사진이 없어요. 사진을 복사한 뒤 다시 눌러 주세요.');
+    setPqImage(b);
+  }
   else if(a==='pqundo'){Q.boxes.pop();pqBoxes()}
   else if(a==='pqclear'){Q.boxes=[];pqBoxes()}
   else if(a==='pqsave'){
@@ -630,13 +661,7 @@ app.addEventListener('change',e=>{
     if(e.target.checked){if(i>=0)ex.splice(i,1)}else if(i<0)ex.push(id);
     save('fc_rex',rex);$('#rcount').textContent=rCountText();return;
   }
-  if(e.target.id==='pimg'&&e.target.files[0]&&Q){
-    const img=new Image(),u=URL.createObjectURL(e.target.files[0]);
-    img.onload=()=>{const m=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*m);c.height=Math.round(img.height*m);
-      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
-      Q.img=c.toDataURL('image/jpeg',.8);Q.boxes=[];URL.revokeObjectURL(u);pqStage()};
-    img.src=u;return;
-  }
+  if(e.target.id==='pimg'&&e.target.files[0]&&Q){setPqImage(e.target.files[0]);return}
   if(e.target.id!=='pf'||!e.target.files[0])return;
   const img=new Image(),u=URL.createObjectURL(e.target.files[0]);
   img.onload=()=>{const n=160,c=document.createElement('canvas');c.width=c.height=n;const m=Math.min(img.width,img.height);
@@ -656,6 +681,11 @@ function goBack(){
   else{const up={home:'menu',add:'home',merge:'menu',pq:'menu',rnd:'menu'};if(up[view])view=up[view]}
   render();window.scrollTo(0,0);
 }
+document.addEventListener('paste',e=>{
+  if(view!=='pqedit'||!Q)return;
+  const it=[...((e.clipboardData||{}).items||[])].find(i=>i.type.startsWith('image/')),f=it&&it.getAsFile();
+  if(f){e.preventDefault();setPqImage(f)}
+});
 $('#who').addEventListener('click',e=>{const a=e.target.dataset.act;if(a==='switch'){cur=null;save('fc_cur',null);view='home';render()}else if(a==='back')goBack()});
 window.addEventListener('resize',setHH);
 const goMain=()=>{cur=null;save('fc_cur',null);view='home';E=null;S=null;render();window.scrollTo(0,0)};
