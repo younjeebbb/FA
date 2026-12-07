@@ -83,11 +83,11 @@ function quiz(){
   (x.type==='mc'?[1,2,3,4,5].map(n=>`<label class="ck"><input type="checkbox" data-n="${n}"><span><b>${n}</b> ${esc((x.op||[])[n-1]||'')}</span></label>`).join(''):`<input type="text" id="sa" placeholder="정답을 입력하세요" autocomplete="off">`)+
   `<div class="msg" id="msg"></div><div class="row" id="btns"><button class="pri" data-a="check">확인</button><button class="g" data-a="dunno">모르겠어요</button></div>`;
 }
-function showWrong(x){
-  S.wait=true;S.wrong.add(x.id);
+function showWrong(x,dunno){
+  S.wait=true;S.dunno=!!dunno;S.newWrong=!S.wrong.has(x.id);S.wrong.add(x.id);
   const ans=x.type==='mc'?x.ans.split(',').map(n=>`${n}번${(x.op||[])[n-1]?' '+x.op[n-1]:''}`).join('\n'):x.ans.split('/').map(t=>t.trim()).join(' / ');
-  const m=$('#msg');m.className='msg no';m.style.whiteSpace='pre-wrap';m.textContent='틀렸어요. 정답:\n'+ans+'\n(이 문제는 나중에 다시 나와요)';
-  $('#btns').innerHTML='<button class="pri" data-a="jnext">다음 문제</button>';
+  const m=$('#msg');m.className='msg no';m.style.whiteSpace='pre-wrap';m.textContent='틀렸어요. 정답:\n'+ans+'\n(이 문제는 나중에 다시 나와요)'+(dunno||x.type!=='sa'?'':"\n표현만 다른 정답이면 '정답으로 처리'를 눌러 주세요.");
+  $('#btns').innerHTML='<button class="pri" data-a="jnext">다음 문제</button>'+(dunno?'':'<button data-a="jok">정답으로 처리</button>');
   document.querySelectorAll('[data-n],#sa').forEach(e=>e.disabled=true);
 }
 function nextQ(){S.q.push(S.q.shift());S.wait=false;render()}
@@ -286,7 +286,8 @@ document.addEventListener('click',async e=>{
     else if(d.a==='shuf'){shuf=!shuf;S=null;render()}
     else if(d.a==='restart'){S=null;render()}
     else if(d.a==='check')check();
-    else if(d.a==='dunno'){if(!S.wait&&!S.lock)showWrong(S.q[0])}
+    else if(d.a==='dunno'){if(!S.wait&&!S.lock)showWrong(S.q[0],true)}
+    else if(d.a==='jok'){if(S.wait&&!S.dunno){const x=S.q[0];if(S.newWrong)S.wrong.delete(x.id);S.q.shift();S.wait=false;render()}}
     else if(d.a==='jnext'){if(S.wait)nextQ()}
     else if(d.a==='save')await save();
     else if(d.a==='del'&&confirm('삭제할까요?')){await api('PATCH','',{['wawa/'+sec+'/'+d.id]:null,['wawaimg/'+d.id]:null});data[sec]=data[sec].filter(x=>x.id!==d.id);S=null;render()}
