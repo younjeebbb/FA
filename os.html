@@ -40,7 +40,7 @@ const DB='https://fucking-ad-default-rtdb.asia-southeast1.firebasedatabase.app';
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const api=async(m,p,b)=>{const r=await fetch(`${DB}/${p}.json`,{method:m,cache:'no-store',headers:b===undefined?{}:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});if(!r.ok)throw new Error('서버 오류 ('+r.status+')');return r.json()};
-let tab='study',items=[],imgs={},S=null,shuf=false,am='one',clip=null,PG={},forcePick=false;
+let tab='study',items=[],imgs={},S=null,shuf=false,am='bulk',clip=null,PG={},forcePick=false;
 const shuffle=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
 const CIR={'①':1,'②':2,'③':3,'④':4,'⑤':5};
 const cur=()=>{try{const v=JSON.parse(localStorage.getItem('fc_cur'));return Number.isInteger(v)?v:null}catch(e){return null}};
@@ -137,10 +137,11 @@ function parseBulk(t){
     if(ai<0){skip++;continue}
     const ans=L[ai].replace(/^\s*(정답|답)\s*[:：]\s*/,'').trim(),head=L.slice(0,ai);
     const fo=head.findIndex((l,i)=>opRe.test(l)&&(i>0||/^\s*(?:2\s*[).．]|②)/.test(head[1]||'')));
-    const q=(fo<0?head:head.slice(0,fo)).join('\n').replace(/^\s*(?:문제\s*)?\d+\s*[.)]\s*/,'').trim(),op=['','','','',''];
+    const q=(fo<0?head:head.slice(0,fo)).join('\n').replace(/^\s*문제\s*[:：]\s*/,'').replace(/^\s*(?:문제\s*)?\d+\s*[.)]\s*/,'').trim(),op=['','','','',''];
     if(fo>=0){let li=-1;head.slice(fo).forEach(l=>{const m=l.match(opRe);if(m){li=(m[1]?+m[1]:CIR[m[2]])-1;op[li]=m[3].trim()}else if(li>=0&&l.trim())op[li]+=' '+l.trim()})}
-    const nums=ans.replace(/[①-⑤]/g,c=>CIR[c]).match(/[1-5]/g);
-    if(fo<0||!nums||!/^[\s1-5①-⑤,，、·\/]+$/.test(ans)){skip++;continue}
+    const prefix=ans.match(/^(?:[①-⑤]|[1-5](?!\d))(?:[\s,，、·\/]*(?:[①-⑤]|[1-5](?!\d)))*/);
+    const nums=prefix&&prefix[0].replace(/[①-⑤]/g,c=>CIR[c]).match(/[1-5]/g);
+    if(fo<0||!q||!nums||nums.some(n=>!op[+n-1])){skip++;continue}
     items.push({q,op,ans:[...new Set(nums)].sort().join(',')});
   }
   return{items,skip};
@@ -156,8 +157,10 @@ async function bsave(){
   if(!r.items.length)return say('인식된 문제가 없어요. 형식을 확인해 주세요.','no');
   const base=Date.now(),m={},add=[];
   r.items.forEach((x,k)=>{const id='o'+(base+k).toString(36)+Math.random().toString(36).slice(2,5),rec={...x,o:base+k,im:false};m['os/q/'+id]=rec;add.push({id,...rec})});
+  if(!confirm(`${add.length}문제를 추가할까요? 기존 문제는 유지돼요.`))return;
+  const btn=$('[data-a=bsave]');btn.disabled=true;
   say('저장 중…');
-  await api('PATCH','',m);
+  try{await api('PATCH','',m)}finally{btn.disabled=false}
   items.push(...add);S=null;addForm();
   say(`${add.length}문제를 저장했어요.`+(r.skip?` (${r.skip}개는 건너뜀)`:''),'ok');
 }
@@ -170,14 +173,14 @@ const HELP=`문제, 보기, 정답 순서로 쓰고 문제와 문제 사이는 �
 ③ 보기3
 정답: ①③
 
-· 보기는 ① ② ③ 또는 1) 2) 3) 형식이에요. 정답은 번호 여러 개 가능해요.
+· 보기는 ① ② ③ 또는 1) 2) 3) 형식이에요. 정답은 번호 여러 개 가능하며, 번호 뒤에 정답 내용이 있어도 돼요.
 · 정답 줄이 없거나 보기가 없는 문제는 건너뛰어요. (단답형은 지원하지 않아요)
 · 사진은 붙여넣기로 못 넣어요. 한 개씩 추가에서 사진을 붙여 넣으세요.`;
 function addForm(){
   clip=null;
-  const tabs=`<div class="row" style="margin-bottom:12px"><button class="${am==='one'?'pri':''}" data-am="one">한 개씩</button><button class="${am==='bulk'?'pri':''}" data-am="bulk">붙여넣기</button></div>`;
+  const tabs=`<div class="row" style="margin-bottom:12px"><button class="${am==='one'?'pri':''}" data-am="one">한 개씩</button><button class="${am==='bulk'?'pri':''}" data-am="bulk">여러 문제 한꺼번에 추가</button></div>`;
   if(am==='bulk'){
-    app.innerHTML=bar()+`<div class="box">${tabs}<label for="bulk" style="margin-top:0">문제 붙여넣기</label><textarea id="bulk" style="min-height:240px"></textarea>
+    app.innerHTML=bar()+`<div class="box">${tabs}<label for="bulk" style="margin-top:0">문제 붙여넣기</label><textarea id="bulk" style="min-height:240px" placeholder="문제: ...&#10;① ...&#10;답: ① 정답 내용"></textarea><label for="bulkfile">또는 TXT 파일 선택</label><input id="bulkfile" type="file" accept=".txt,text/plain">
     <details><summary>붙여넣기 형식</summary><pre>${esc(HELP)}</pre></details><div class="mute" id="bpv"></div><div class="msg" id="msg"></div><button class="pri" data-a="bsave">모두 저장</button></div>`;
     return;
   }
@@ -246,7 +249,7 @@ document.addEventListener('paste',e=>{
   const it=[...((e.clipboardData||{}).items||[])].find(i=>i.type.startsWith('image/')),f=it&&it.getAsFile();
   if(f){e.preventDefault();setClip(f)}
 });
-document.addEventListener('change',e=>{if(e.target.id==='f'){clip=null;const p=$('#pv');if(p)p.style.display='none'}});
+document.addEventListener('change',async e=>{if(e.target.id==='bulkfile'){const f=e.target.files[0];if(f){$('#bulk').value=await f.text();bulkPreview()}return}if(e.target.id==='f'){clip=null;const p=$('#pv');if(p)p.style.display='none'}});
 document.addEventListener('keydown',e=>{if(tab==='study'&&S&&S.wait&&e.key==='Enter'){e.preventDefault();nextQ()}});
 (async()=>{
   app.innerHTML='<p class="mute">불러오는 중…</p>';
