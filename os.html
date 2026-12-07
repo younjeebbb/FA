@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>정형 대비</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#2a2a2a;--panel:#363636;--ink:#fff;--mute:#b8b8b8;--line:#505050;--acc:#fdebb4;--accfg:#2a1008;--ok:#7fd1a4;--no:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'Noto Sans KR',system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+header b{flex:1;font-size:18px}
+main{max-width:720px;margin:0 auto;padding:20px}
+button,select,input[type=text],textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px}
+button{cursor:pointer}button:hover{border-color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.pri{background:var(--acc);color:var(--accfg);border-color:var(--acc)}button.g{color:var(--mute)}
+a{color:var(--mute)}
+details{color:var(--mute);font-size:14px;margin:10px 0}
+pre{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--ink);font:13px/1.5 ui-monospace,monospace}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+textarea,input[type=text]{width:100%;padding:10px}textarea{min-height:90px;resize:vertical}
+label{display:block;font-weight:500;margin:12px 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.big{display:block;width:100%;text-align:left;padding:18px;font-size:18px;margin-bottom:10px}
+.q div{white-space:pre-wrap;word-break:keep-all}
+.q img{display:block;max-width:100%;max-height:60vh;margin:0 auto 12px;border-radius:8px}
+.mute{color:var(--mute);font-size:14px}
+.ck{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--line);border-radius:8px;margin:8px 0;cursor:pointer;font-weight:400}
+.ck:has(input:checked){border-color:var(--acc)}.ck input{width:20px;height:20px;accent-color:var(--acc);margin-top:3px}
+.msg{min-height:26px;margin:8px 0;font-weight:500}.msg.ok{color:var(--ok)}.msg.no{color:var(--no)}
+</style>
+</head>
+<body>
+<header><a href="index.html">← 메인페이지로</a><b>정형 대비</b></header>
+<main id="app"></main>
+<script>
+const DB='https://fucking-ad-default-rtdb.asia-southeast1.firebasedatabase.app';
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const api=async(m,p,b)=>{const r=await fetch(`${DB}/${p}.json`,{method:m,cache:'no-store',headers:b===undefined?{}:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});if(!r.ok)throw new Error('서버 오류 ('+r.status+')');return r.json()};
+let tab='study',items=[],imgs={},S=null,shuf=false,am='one',clip=null,PG={},forcePick=false;
+const shuffle=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
+const CIR={'①':1,'②':2,'③':3,'④':4,'⑤':5};
+const cur=()=>{try{const v=JSON.parse(localStorage.getItem('fc_cur'));return Number.isInteger(v)?v:null}catch(e){return null}};
+const names=()=>{try{const u=JSON.parse(localStorage.getItem('fc_U'));if(u&&u.length)return u.map((x,i)=>x.name||'이용자 '+(i+1))}catch(e){}return['이용자 1','이용자 2','이용자 3']};
+const uname=()=>{const u=cur();return u===null?'':(names()[u]||'이용자 '+(u+1))};
+async function load(){items=Object.entries(await api('GET','os/q')||{}).map(([id,v])=>({id,...v})).sort((a,b)=>a.o-b.o)}
+async function loadProg(){const u=cur();PG=u===null?{}:(await api('GET',`osprog/${u}`).catch(()=>null))||{}}
+function setProg(id,v){PG[id]=v;const u=cur();if(u===null)return;api('PATCH','',{[`osprog/${u}/${id}`]:v}).catch(()=>{if(S)S.saveErr=true})}
+async function img(id){if(imgs[id]===undefined)try{imgs[id]=await api('GET','osimg/'+id)}catch(e){imgs[id]=null}return imgs[id]}
+const fillImgs=()=>document.querySelectorAll('[data-im]').forEach(async el=>{const v=await img(el.dataset.im);if(v)el.src=v;else el.alt='사진을 불러오지 못했어요'});
+const resize=f=>new Promise(res=>{const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const m=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*m);c.height=Math.round(im.height*m);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.82))};im.src=u});
+const say=(t,c='')=>{const m=$('#msg');if(m){m.className='msg '+c;m.textContent=t}};
+
+function bar(){
+  return `<div class="row" style="margin-bottom:14px"><b style="font-size:20px;flex:1">정형 대비</b>`+
+  [['study','풀기'],['add','추가'],['list','목록']].map(([t,n])=>`<button class="${tab===t?'pri':''}" data-tab="${t}">${n}</button>`).join('')+`</div>`+
+  (tab==='study'?`<div class="row" style="margin-bottom:12px"><button class="g" data-a="shuf">순서: ${shuf?'섞기':'순서대로'}</button><button class="g" data-a="user">이용자: ${esc(uname()||'선택')} (변경)</button><button class="g" data-a="reset">처음부터 다시 풀기</button></div>`:'');
+}
+function pickUser(){
+  app.innerHTML=bar()+`<div class="box"><h3 style="margin-top:0">누구로 풀까요?</h3>${names().map((n,i)=>`<button class="big pri" data-u="${i}">${esc(n)}</button>`).join('')}<p class="mute">이용자별로 진도가 따로 저장돼요.</p></div>`;
+}
+function study(){
+  if(!items.length){app.innerHTML=bar()+'<p class="mute">아직 문제가 없어요. 추가 탭에서 만들어 주세요.</p>';return}
+  if(cur()===null||forcePick)return pickUser();
+  if(!S){const its=shuf?shuffle(items):[...items];S={items:its,q:[...its.filter(x=>!PG[x.id]),...its.filter(x=>PG[x.id]===2)],wrong:new Set(its.filter(x=>PG[x.id]===2||PG[x.id]===3).map(x=>x.id)),wait:false,lock:false}}
+  quiz();
+}
+function quiz(){
+  const tot=S.items.length,left=S.q.length;
+  if(!left){app.innerHTML=bar()+`<div class="box"><h3 style="margin-top:0">끝!</h3><p>모든 문제를 맞혔어요. 총 ${tot}문제 중 첫 시도에 맞힌 문제는 ${tot-S.wrong.size}개, 한 번 이상 틀린 문제는 ${S.wrong.size}개예요.</p><button class="pri" data-a="reset">처음부터 다시 풀기</button></div>`;return}
+  const x=S.q[0];
+  app.innerHTML=bar()+`<div class="mute" style="margin-bottom:6px">맞힌 문제 ${tot-left} / ${tot} · 남은 문제 ${left}개 · 여러 개 선택 가능${S.wrong.has(x.id)?' · 다시 나온 문제':''}${S.saveErr?' · ⚠ 진도 저장 실패(인터넷을 확인해 주세요)':''}</div>
+  <div class="box q">${x.im?`<img data-im="${x.id}" alt="">`:''}<div>${esc(x.q)}</div></div>`+
+  [1,2,3,4,5].map(n=>`<label class="ck"><input type="checkbox" data-n="${n}"><span><b>${n}</b> ${esc((x.op||[])[n-1]||'')}</span></label>`).join('')+
+  `<div class="msg" id="msg"></div><div class="row" id="btns"><button class="pri" data-a="check">확인</button><button class="g" data-a="dunno">모르겠어요</button></div>`;
+}
+function showWrong(x,dunno){
+  S.wait=true;S.dunno=!!dunno;S.newWrong=!S.wrong.has(x.id);S.wrong.add(x.id);setProg(x.id,2);
+  const ans=x.ans.split(',').map(n=>`${n}번${(x.op||[])[n-1]?' '+x.op[n-1]:''}`).join('\n');
+  const m=$('#msg');m.className='msg no';m.style.whiteSpace='pre-wrap';m.textContent='틀렸어요. 정답:\n'+ans+'\n(이 문제는 나중에 다시 나와요)';
+  $('#btns').innerHTML='<button class="pri" data-a="next">다음 문제</button>'+(dunno?'':'<button data-a="ok">정답으로 처리</button>');
+  document.querySelectorAll('[data-n]').forEach(e=>e.disabled=true);
+}
+function nextQ(){S.q.push(S.q.shift());S.wait=false;render()}
+function check(){
+  if(S.lock||S.wait)return;
+  const x=S.q[0],sel=[...document.querySelectorAll('[data-n]:checked')].map(e=>e.dataset.n);
+  if(!sel.length)return say('보기를 선택해 주세요.','no');
+  if(sel.join(',')===x.ans.split(',').map(t=>t.trim()).sort().join(',')){S.lock=true;say('정답!','ok');setProg(x.id,S.wrong.has(x.id)?3:1);setTimeout(()=>{S.q.shift();S.lock=false;render()},700)}
+  else showWrong(x);
+}
+
+/* ---------- 문제 추가: 문제+보기 자동 나누기, 사진 붙여넣기, 여러 문제 붙여넣기 ---------- */
+function splitMC(t){
+  t=t.replace(/\r/g,'');let ans=null;
+  t=t.replace(/(?:^|\n)[ \t]*(?:정답|답)[ \t]*[:：][ \t]*([^\n]+?)\s*$/,(m,a)=>{ans=a;return''});
+  const nums=ans&&ans.replace(/[①-⑤]/g,c=>CIR[c]).match(/[1-5]/g),an=nums?[...new Set(nums)].sort():[];
+  const clean=q=>q.trim().replace(/^\s*(?:문제\s*)?\d+\s*[.)]\s*/,'').trim();
+  const c=[...t.matchAll(/[①-⑤]/g)];
+  if(c.length>=2&&c[0][0]==='①'){
+    const op=['','','','',''];
+    c.forEach((m,i)=>{op[CIR[m[0]]-1]=t.slice(m.index+1,i+1<c.length?c[i+1].index:t.length).replace(/\s+/g,' ').trim()});
+    return{q:clean(t.slice(0,c[0].index)),op,ans:an};
+  }
+  const L=t.split('\n'),re=/^\s*([1-5])\s*[).．]\s*(.*)$/,fi=L.findIndex((l,i)=>i>0&&/^\s*1\s*[).．]/.test(l));
+  if(fi>0&&L.slice(fi).some(l=>/^\s*2\s*[).．]/.test(l))){
+    const op=['','','','',''];let li=-1;
+    L.slice(fi).forEach(l=>{const m=l.match(re);if(m){li=+m[1]-1;op[li]=m[2].trim()}else if(li>=0&&l.trim())op[li]+=' '+l.trim()});
+    return{q:clean(L.slice(0,fi).join('\n')),op,ans:an};
+  }
+  return null;
+}
+function autoMC(){
+  const q=$('#q');if(!q)return false;
+  const r=splitMC(q.value);if(!r)return false;
+  q.value=r.q;
+  document.querySelectorAll('.op').forEach((e,i)=>e.value=r.op[i]||'');
+  if(r.ans.length)document.querySelectorAll('.cn').forEach(e=>e.checked=r.ans.includes(e.value));
+  say(`보기 ${r.op.filter(Boolean).length}개를 나눴어요.`+(r.ans.length?' 정답도 체크했어요.':' 정답 번호를 체크해 주세요.'),'ok');
+  return true;
+}
+function parseBulk(t){
+  const items=[];let skip=0;
+  const opRe=/^\s*(?:([1-5])\s*[).．]|([①-⑤]))\s*(.*)$/;
+  const hasA=b=>/^\s*(정답|답)\s*[:：]/m.test(b),startsA=b=>/^\s*(정답|답)\s*[:：]/.test(b),startsOp=b=>opRe.test(b.split('\n')[0]);
+  const blocks=[];
+  for(const b of t.replace(/\r/g,'').split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean)){
+    const prev=blocks.length?blocks[blocks.length-1]:null;
+    if(prev!==null&&!hasA(prev)&&(startsOp(b)||startsA(b)))blocks[blocks.length-1]=prev+'\n'+b;
+    else blocks.push(b);
+  }
+  for(const b of blocks){
+    const L=b.split('\n'),ai=L.findIndex(l=>/^\s*(정답|답)\s*[:：]/.test(l));
+    if(ai<0){skip++;continue}
+    const ans=L[ai].replace(/^\s*(정답|답)\s*[:：]\s*/,'').trim(),head=L.slice(0,ai);
+    const fo=head.findIndex((l,i)=>opRe.test(l)&&(i>0||/^\s*(?:2\s*[).．]|②)/.test(head[1]||'')));
+    const q=(fo<0?head:head.slice(0,fo)).join('\n').replace(/^\s*(?:문제\s*)?\d+\s*[.)]\s*/,'').trim(),op=['','','','',''];
+    if(fo>=0){let li=-1;head.slice(fo).forEach(l=>{const m=l.match(opRe);if(m){li=(m[1]?+m[1]:CIR[m[2]])-1;op[li]=m[3].trim()}else if(li>=0&&l.trim())op[li]+=' '+l.trim()})}
+    const nums=ans.replace(/[①-⑤]/g,c=>CIR[c]).match(/[1-5]/g);
+    if(fo<0||!nums||!/^[\s1-5①-⑤,，、·\/]+$/.test(ans)){skip++;continue}
+    items.push({q,op,ans:[...new Set(nums)].sort().join(',')});
+  }
+  return{items,skip};
+}
+function bulkPreview(){
+  const t=$('#bulk').value,box=$('#bpv');
+  if(!t.trim()){box.innerHTML='';return}
+  const r=parseBulk(t);
+  box.innerHTML=`<b>${r.items.length}문제</b> 인식`+(r.skip?`, ${r.skip}개는 건너뜀 (보기나 정답 줄이 없는 문제)`:'')+'<ol>'+r.items.slice(0,3).map(x=>`<li>${esc(x.q.slice(0,50))} → ${esc(x.ans)}번</li>`).join('')+'</ol>';
+}
+async function bsave(){
+  const r=parseBulk($('#bulk').value);
+  if(!r.items.length)return say('인식된 문제가 없어요. 형식을 확인해 주세요.','no');
+  const base=Date.now(),m={},add=[];
+  r.items.forEach((x,k)=>{const id='o'+(base+k).toString(36)+Math.random().toString(36).slice(2,5),rec={...x,o:base+k,im:false};m['os/q/'+id]=rec;add.push({id,...rec})});
+  say('저장 중…');
+  await api('PATCH','',m);
+  items.push(...add);S=null;addForm();
+  say(`${add.length}문제를 저장했어요.`+(r.skip?` (${r.skip}개는 건너뜀)`:''),'ok');
+}
+function setClip(b){clip=b;const f=$('#f'),p=$('#pv');if(f)f.value='';if(p){p.src=URL.createObjectURL(b);p.style.display='block'}say('붙여넣은 사진이 들어갔어요.','ok')}
+const HELP=`문제, 보기, 정답 순서로 쓰고 문제와 문제 사이는 빈 줄로 구분해요.
+
+다음 중 맞는 것을 모두 고르시오.
+① 보기1
+② 보기2
+③ 보기3
+정답: ①③
+
+· 보기는 ① ② ③ 또는 1) 2) 3) 형식이에요. 정답은 번호 여러 개 가능해요.
+· 정답 줄이 없거나 보기가 없는 문제는 건너뛰어요. (단답형은 지원하지 않아요)
+· 사진은 붙여넣기로 못 넣어요. 한 개씩 추가에서 사진을 붙여 넣으세요.`;
+function addForm(){
+  clip=null;
+  const tabs=`<div class="row" style="margin-bottom:12px"><button class="${am==='one'?'pri':''}" data-am="one">한 개씩</button><button class="${am==='bulk'?'pri':''}" data-am="bulk">붙여넣기</button></div>`;
+  if(am==='bulk'){
+    app.innerHTML=bar()+`<div class="box">${tabs}<label for="bulk" style="margin-top:0">문제 붙여넣기</label><textarea id="bulk" style="min-height:240px"></textarea>
+    <details><summary>붙여넣기 형식</summary><pre>${esc(HELP)}</pre></details><div class="mute" id="bpv"></div><div class="msg" id="msg"></div><button class="pri" data-a="bsave">모두 저장</button></div>`;
+    return;
+  }
+  app.innerHTML=bar()+`<div class="box">${tabs}<label for="q" style="margin-top:0">문제</label><textarea id="q"></textarea>
+  <div class="row" style="margin-top:6px"><button type="button" class="g" data-a="split">보기 자동 나누기</button><span class="mute">문제와 보기(① ② … 또는 1) 2) …)를 한꺼번에 붙여넣으면 자동으로 나눠요.</span></div>
+  <label>사진</label><input type="file" id="f" accept="image/*"><div class="row" style="margin-top:6px"><button type="button" data-a="clip">클립보드 사진 붙여넣기</button><img id="pv" alt="" style="height:48px;display:none;border-radius:6px"></div><div class="mute">⌘/Ctrl+V로 붙여넣어도 돼요.</div>
+  <label>보기 (비워도 돼요)</label>${[1,2,3,4,5].map(n=>`<input type="text" class="op" placeholder="${n}번 보기" style="margin-bottom:6px">`).join('')}
+  <label>정답 번호 (여러 개 체크 가능)</label><div class="row">${[1,2,3,4,5].map(n=>`<label class="ck" style="margin:0"><input type="checkbox" class="cn" value="${n}"> ${n}번</label>`).join('')}</div>
+  <div class="msg" id="msg"></div><button class="pri" data-a="save">저장</button></div>`;
+}
+async function save(){
+  const q=($('#q').value||'').trim(),file=clip||($('#f')||{files:[]}).files[0];
+  const c=[...document.querySelectorAll('.cn:checked')].map(e=>e.value).sort();
+  if(!q&&!file)return say('문제를 입력하거나 사진을 올려 주세요.','no');
+  if(!c.length)return say('정답 번호를 체크해 주세요.','no');
+  const rec={o:Date.now(),q,ans:c.join(','),op:[...document.querySelectorAll('.op')].map(e=>e.value.trim()),im:!!file};
+  const id='o'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),m={['os/q/'+id]:rec};
+  say('저장 중…');
+  if(file){imgs[id]=await resize(file);m['osimg/'+id]=imgs[id]}
+  await api('PATCH','',m);
+  items.push({id,...rec});S=null;addForm();say('저장했어요. 이어서 추가할 수 있어요.','ok');
+}
+function listView(){
+  app.innerHTML=bar()+(items.length?items.map((x,n)=>`<div class="box row"><span style="flex:1;white-space:pre-wrap">${n+1}. ${esc((x.q||'(사진 문제)').slice(0,60))} <span class="mute">정답 ${esc(x.ans)}번</span></span><button class="g" data-a="del" data-id="${x.id}">삭제</button></div>`).join(''):'<p class="mute">비어 있어요.</p>');
+}
+function render(){
+  if(tab==='study')study();else if(tab==='add')addForm();else listView();
+  fillImgs();
+}
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('[data-tab],[data-a],[data-am],[data-u]');if(!t)return;
+  const d=t.dataset;
+  try{
+    if(d.tab){tab=d.tab;render()}
+    else if(d.am){am=d.am;render()}
+    else if(d.u!==undefined){localStorage.setItem('fc_cur',JSON.stringify(+d.u));forcePick=false;await loadProg();S=null;render()}
+    else if(d.a==='user'){forcePick=true;render()}
+    else if(d.a==='shuf'){shuf=!shuf;S=null;render()}
+    else if(d.a==='reset'){
+      if(S&&S.q&&S.q.length&&Object.keys(PG).length&&!confirm('저장된 내 진도를 지우고 처음부터 다시 풀까요?'))return;
+      PG={};const u=cur();if(u!==null)await api('PATCH','',{[`osprog/${u}`]:null});
+      S=null;render();
+    }
+    else if(d.a==='check')check();
+    else if(d.a==='dunno'){if(!S.wait&&!S.lock)showWrong(S.q[0],true)}
+    else if(d.a==='next'){if(S.wait)nextQ()}
+    else if(d.a==='ok'){if(S.wait&&!S.dunno){const x=S.q[0];setProg(x.id,S.newWrong?1:3);if(S.newWrong)S.wrong.delete(x.id);S.q.shift();S.wait=false;render()}}
+    else if(d.a==='split'){if(!autoMC())say('문제 안에서 보기(① ② … 또는 1) 2) …)를 찾지 못했어요.','no')}
+    else if(d.a==='bsave')await bsave();
+    else if(d.a==='save')await save();
+    else if(d.a==='clip'){
+      if(!navigator.clipboard||!navigator.clipboard.read)return alert('이 브라우저에서는 붙여넣기 버튼을 쓸 수 없어요. 사진 선택으로 올려 주세요.');
+      let b=null;
+      try{for(const it of await navigator.clipboard.read()){const ty=it.types.find(x=>x.startsWith('image/'));if(ty){b=await it.getType(ty);break}}}
+      catch(err){return alert('붙여넣기를 허용해 주세요. 안 되면 사진 선택으로 올려 주세요.')}
+      if(!b)return say('클립보드에 사진이 없어요. 사진을 복사한 뒤 다시 눌러 주세요.','no');
+      setClip(b);
+    }
+    else if(d.a==='del'&&confirm('삭제할까요?')){await api('PATCH','',{['os/q/'+d.id]:null,['osimg/'+d.id]:null});items=items.filter(x=>x.id!==d.id);S=null;render()}
+  }catch(err){alert(err.message)}
+});
+document.addEventListener('input',e=>{if(e.target.id==='bulk')bulkPreview()});
+document.addEventListener('paste',e=>{
+  if(tab!=='add'||am!=='one')return;
+  if(e.target&&e.target.id==='q')setTimeout(autoMC,0);
+  const it=[...((e.clipboardData||{}).items||[])].find(i=>i.type.startsWith('image/')),f=it&&it.getAsFile();
+  if(f){e.preventDefault();setClip(f)}
+});
+document.addEventListener('change',e=>{if(e.target.id==='f'){clip=null;const p=$('#pv');if(p)p.style.display='none'}});
+document.addEventListener('keydown',e=>{if(tab==='study'&&S&&S.wait&&e.key==='Enter'){e.preventDefault();nextQ()}});
+(async()=>{
+  app.innerHTML='<p class="mute">불러오는 중…</p>';
+  try{await load();await loadProg()}catch(e){app.innerHTML='<p class="mute">문제를 불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요.</p>';return}
+  render();
+})();
+</script>
+</body>
+</html>

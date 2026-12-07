@@ -267,7 +267,8 @@ function menu(){
   <div><button class="big pri" data-act="merge">플래시카드 합치기<br><small>여러 단원을 합쳐서 학습</small></button></div>
   <div><button class="big pri" data-act="pq">그림 퀴즈<br><small>그림 속 빈칸 단답형</small></button></div>
   <div><button class="big pri" data-act="rnd">랜덤 20문제<br><small>카드와 그림 퀴즈에서 뽑기</small></button></div>
-  <div><button class="big pri" data-act="wawa">wawa imagings<br><small>JB · 그림퀴즈 · 판독대비 · OX</small></button></div></div>`;
+  <div><button class="big pri" data-act="wawa">wawa imagings<br><small>JB · 그림퀴즈 · 판독대비 · OX</small></button></div>
+  <div><button class="big pri" data-act="os">정형 대비<br><small>기출 객관식 풀이</small></button></div></div>`;
 }
 function home(){
   const p=prog();
@@ -544,6 +545,7 @@ app.addEventListener('click',async e=>{
   else if(a==='add'){view='add';addName='';addText='';render()}
   else if(a==='menu'){view='menu';render()}
   else if(a==='wawa'){location.href='wawa_imagings.html'}
+  else if(a==='os'){location.href='os.html'}
   else if(a==='fc'){view='home';render()}
   else if(a==='merge'){view='merge';render()}
   else if(a==='mallp'){mergePic=t.dataset.v==='1'?picGroups().map(g=>g.id):[];save('fc_mergep',mergePic);render()}
