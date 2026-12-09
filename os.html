@@ -69,28 +69,42 @@ function study(){
   quiz();
 }
 function quiz(){
-  if(S.lock&&S.q[0]?.ex){S.q.shift();S.lock=false;}
+  if(S.lock){S.q.shift();S.lock=false;}
   const tot=S.items.length,left=S.q.length;
   if(!left){app.innerHTML=bar()+`<div class="box"><h3 style="margin-top:0">끝!</h3><p>모든 문제를 맞혔어요. 총 ${tot}문제 중 첫 시도에 맞힌 문제는 ${tot-S.wrong.size}개, 한 번 이상 틀린 문제는 ${S.wrong.size}개예요.</p><button class="pri" data-a="reset">처음부터 다시 풀기</button></div>`;return}
   const x=S.q[0];
   app.innerHTML=bar()+`<div class="mute" style="margin-bottom:6px">맞힌 문제 ${tot-left} / ${tot} · 남은 문제 ${left}개 · 여러 개 선택 가능${S.wrong.has(x.id)?' · 다시 나온 문제':''}${S.saveErr?' · ⚠ 진도 저장 실패(인터넷을 확인해 주세요)':''}</div>
   <div class="box q">${x.im?`<img data-im="${x.id}" alt="">`:''}<div>${esc(x.q)}</div></div>`+
   [1,2,3,4,5].map(n=>`<label class="ck"><input type="checkbox" data-n="${n}"><span><b>${n}</b> ${esc((x.op||[])[n-1]||'')}</span></label>`).join('')+
-  `<div class="msg" id="msg"></div><div class="row" id="btns"><button class="pri" data-a="check">확인</button><button class="g" data-a="dunno">모르겠어요</button></div>`;
+  `<div class="msg" id="msg"></div><div class="row" id="btns"><button class="pri" data-a="check">확인</button><button class="g" data-a="dunno">모르겠어요</button></div><div id="studyex" style="margin-top:12px"></div>`;
 }
 function showWrong(x,dunno){
   S.wait=true;S.dunno=!!dunno;S.newWrong=!S.wrong.has(x.id);S.wrong.add(x.id);setProg(x.id,2);
   const ans=x.ans.split(',').map(n=>`${n}번${(x.op||[])[n-1]?' '+x.op[n-1]:''}`).join('\n');
-  const m=$('#msg');m.className='msg no';m.style.whiteSpace='pre-wrap';m.textContent='틀렸어요. 정답:\n'+ans+(x.ex?'\n\n해설: '+x.ex:'')+'\n(이 문제는 나중에 다시 나와요)';
+  const m=$('#msg');m.className='msg no';m.style.whiteSpace='pre-wrap';m.textContent='틀렸어요. 정답:\n'+ans+'\n(이 문제는 나중에 다시 나와요)';
   $('#btns').innerHTML='<button class="pri" data-a="next">다음 문제</button>'+(dunno?'':'<button data-a="ok">정답으로 처리</button>');
-  document.querySelectorAll('[data-n]').forEach(e=>e.disabled=true);
+  document.querySelectorAll('[data-n]').forEach(e=>e.disabled=true);studyEx(x);
+}
+function studyEx(x){
+  const box=$('#studyex');if(!box)return;
+  box.innerHTML=`<div class="box"><b>해설</b><div style="white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0">${esc(x.ex||'아직 해설이 없어요.')}</div><button data-a="studyEditEx">${x.ex?'해설 수정':'해설 추가'}</button></div>`;
+}
+function studyEditEx(){
+  const x=S?.q[0],box=$('#studyex');if(!x||!box||!(S.wait||S.lock))return;
+  box.innerHTML=`<div class="box"><label for="studyExText">해설</label><textarea id="studyExText" placeholder="해설을 입력하세요">${esc(x.ex||'')}</textarea><div class="row"><button class="pri" data-a="studySaveEx">해설 저장</button><button data-a="studyCancelEx">취소</button></div><div class="mute" id="studyExStatus"></div></div>`;
+  $('#studyExText').focus();
+}
+async function studySaveEx(){
+  const x=S?.q[0],field=$('#studyExText');if(!x||!field)return;
+  const ex=field.value.trim(),controls=[...document.querySelectorAll('button')],states=controls.map(b=>b.disabled);controls.forEach(b=>b.disabled=true);field.disabled=true;
+  try{await api('PATCH','',{['os/q/'+x.id+'/ex']:ex});x.ex=ex;items.filter(i=>i.id===x.id).forEach(i=>i.ex=ex);if(S?.q[0]===x&&tab==='study'){studyEx(x);$('#studyex').insertAdjacentHTML('beforeend','<div class="mute">해설을 저장했어요.</div>')}}catch(e){$('#studyExStatus').textContent='저장 실패: '+e.message}finally{controls.forEach((b,i)=>b.disabled=states[i]);field.disabled=false}
 }
 function nextQ(){S.q.push(S.q.shift());S.wait=false;render()}
 function check(){
   if(S.lock||S.wait)return;
   const x=S.q[0],sel=[...document.querySelectorAll('[data-n]:checked')].map(e=>e.dataset.n);
   if(!sel.length)return say('보기를 선택해 주세요.','no');
-  if(sel.join(',')===x.ans.split(',').map(t=>t.trim()).sort().join(',')){S.lock=true;say('정답!','ok');setProg(x.id,S.wrong.has(x.id)?3:1);if(x.ex){$('#msg').style.whiteSpace='pre-wrap';say('정답!\n\n해설: '+x.ex,'ok');$('#btns').innerHTML='<button class="pri" data-a="correctNext">다음 문제</button>';document.querySelectorAll('[data-n]').forEach(e=>e.disabled=true)}else setTimeout(()=>{if(S&&S.lock){S.q.shift();S.lock=false;render()}},700)}
+  if(sel.join(',')===x.ans.split(',').map(t=>t.trim()).sort().join(',')){S.lock=true;say('정답!','ok');setProg(x.id,S.wrong.has(x.id)?3:1);$('#msg').style.whiteSpace='pre-wrap';say('정답!','ok');$('#btns').innerHTML='<button class="pri" data-a="correctNext">다음 문제</button>';document.querySelectorAll('[data-n]').forEach(e=>e.disabled=true);studyEx(x)}
   else showWrong(x);
 }
 
@@ -234,6 +248,9 @@ document.addEventListener('click',async e=>{
       PG={};const u=cur();if(u!==null)await api('PATCH','',{[`osprog/${u}`]:null});
       S=null;render();
     }
+    else if(d.a==='studyEditEx')studyEditEx();
+    else if(d.a==='studySaveEx')await studySaveEx();
+    else if(d.a==='studyCancelEx')studyEx(S.q[0]);
     else if(d.a==='check')check();
     else if(d.a==='dunno'){if(!S.wait&&!S.lock)showWrong(S.q[0],true)}
     else if(d.a==='correctNext'){if(S.lock){S.q.shift();S.lock=false;render()}}
@@ -263,7 +280,7 @@ document.addEventListener('paste',e=>{
   if(f){e.preventDefault();setClip(f)}
 });
 document.addEventListener('change',async e=>{if(e.target.id==='bulkfile'){const f=e.target.files[0];if(f){$('#bulk').value=await f.text();bulkPreview()}return}if(e.target.id==='f'){clip=null;const p=$('#pv');if(p)p.style.display='none'}});
-document.addEventListener('keydown',e=>{if(tab==='study'&&S&&S.wait&&e.key==='Enter'){e.preventDefault();nextQ()}});
+document.addEventListener('keydown',e=>{if(tab==='study'&&S&&S.wait&&e.key==='Enter'&&!$('#studyExText')){e.preventDefault();nextQ()}});
 (async()=>{
   app.innerHTML='<p class="mute">불러오는 중…</p>';
   try{await load();await loadProg()}catch(e){app.innerHTML='<p class="mute">문제를 불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요.</p>';return}
