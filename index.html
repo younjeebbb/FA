@@ -248,6 +248,7 @@ function render(){
   $('footer').style.display=cur===null?'none':'flex';
   if(cur===null)return pick();
   if(view==='menu')return menu();
+  if(view==='general')return generalMenu();
   if(view==='merge')return mergeView();
   if(view==='add')return add();
   if(view==='study')return study();
@@ -263,16 +264,22 @@ function pick(){
 }
 function menu(){
   app.innerHTML=`<h2 style="font-size:24px;margin:0 0 14px">메뉴</h2><div class="users">
+  <div><button class="big pri" data-act="general">일외<br><small>플래시카드 · 그림 퀴즈 · 랜덤 문제</small></button></div>
+  <div><button class="big pri" data-act="wawa">wawa imagings<br><small>JB · 그림퀴즈 · 판독대비 · OX</small></button></div>
+  <div><button class="big pri" data-act="os">정형 대비<br><small>기출 객관식 풀이</small></button></div>
+  <div><button class="big pri" data-act="wl">야생동물 대비<br><small>사진 플래시카드 학습</small></button></div></div>`;
+}
+function generalMenu(){
+  app.innerHTML=`<div class="bar"><h2>일외</h2><button data-act="menu">메인 메뉴</button></div><div class="users">
   <div><button class="big pri" data-act="fc">플래시카드<br><small>단원별 카드 학습</small></button></div>
   <div><button class="big pri" data-act="merge">플래시카드 합치기<br><small>여러 단원을 합쳐서 학습</small></button></div>
   <div><button class="big pri" data-act="pq">그림 퀴즈<br><small>그림 속 빈칸 단답형</small></button></div>
   <div><button class="big pri" data-act="rnd">랜덤 20문제<br><small>카드와 그림 퀴즈에서 뽑기</small></button></div>
-  <div><button class="big pri" data-act="wawa">wawa imagings<br><small>JB · 그림퀴즈 · 판독대비 · OX</small></button></div>
-  <div><button class="big pri" data-act="os">정형 대비<br><small>기출 객관식 풀이</small></button></div></div>`;
+  </div>`;
 }
 function home(){
   const p=prog();
-  app.innerHTML=orderBar()+(note?`<p class="hint">${esc(note)}</p>`:'')+`<div class="bar"><h2>플래시카드</h2><div class="row"><button data-act="menu">돌아가기</button><button class="pri" data-act="add">단원 추가</button></div></div>`+
+  app.innerHTML=orderBar()+(note?`<p class="hint">${esc(note)}</p>`:'')+`<div class="bar"><h2>플래시카드</h2><div class="row"><button data-act="general">돌아가기</button><button class="pri" data-act="add">단원 추가</button></div></div>`+
   (decks.length?decks.map(d=>{
     const k=d.cards.filter(c=>p[c.id]===1).length,n=d.cards.length,pct=n?Math.round(k/n*100):0;
     return `<section class="ch"><div class="ch-h"><h3>${esc(d.name)}</h3><span>${k}/${n} 암기 (${pct}%)</span></div>
@@ -372,7 +379,7 @@ function mergeView(){
   const ds=decks.filter(d=>d.cards.length),pg=picGroups();
   const bx=(attr,id,name,n,u,on)=>`<label class="ck"><input type="checkbox" ${attr}="${esc(id)}"${on?' checked':''}> ${esc(name)} <small style="color:var(--mute)">(${n}${u})</small></label>`;
   const grp=(title,act,items)=>items.length?`<div class="ch-h" style="margin-top:14px"><b>${title}</b><span><button class="ghost" data-act="${act}" data-v="1">전체 선택</button><button class="ghost" data-act="${act}" data-v="0">전체 해제</button></span></div><div class="row" style="margin-top:8px">${items.join('')}</div>`:'';
-  app.innerHTML=orderBar()+`<div class="bar"><h2>플래시카드 합치기</h2><button data-act="menu">돌아가기</button></div>
+  app.innerHTML=orderBar()+`<div class="bar"><h2>플래시카드 합치기</h2><button data-act="general">돌아가기</button></div>
   <section class="ch"><p style="margin:0;color:var(--mute)">합칠 단원을 체크하면 한 덩어리의 카드로 학습할 수 있어요. 그림 퀴즈는 그림 한 장이 카드 한 장이고, 뒷면에 정답이 한꺼번에 나와요.</p>`+
   (ds.length||pg.length?'':'<p class="empty">아직 단원이 없어요.</p>')+
   grp('플래시카드 단원','mall',ds.map(d=>bx('data-mk',d.id,d.name,d.cards.length,'장',mergeSel.includes(d.id))))+
@@ -388,7 +395,7 @@ const boxStyle=b=>`left:${b.x*100}%;top:${b.y*100}%;width:${b.w*100}%;height:${b
 const inCh=(p,id)=>id===''?!pqcs.some(c=>c.id===p.c):p.c===id;
 function pqChapters(){
   const rows=[...pqcs,...(pqs.some(p=>inCh(p,''))?[{id:'',name:'미분류'}]:[])];
-  app.innerHTML=`<div class="bar"><h2>그림 퀴즈</h2><div class="row"><button data-act="menu">돌아가기</button><button class="pri" data-act="pqcadd">단원 추가</button></div></div>`+
+  app.innerHTML=`<div class="bar"><h2>그림 퀴즈</h2><div class="row"><button data-act="general">돌아가기</button><button class="pri" data-act="pqcadd">단원 추가</button></div></div>`+
   (rows.length?rows.map(c=>`<section class="ch"><div class="ch-h"><h3>${esc(c.name)}</h3><span>${pqs.filter(p=>inCh(p,c.id)).length}개</span></div><div class="row" style="margin-top:10px"><button class="pri" data-act="pqopen" data-id="${c.id}">열기</button>${c.id?`<button class="ghost" data-act="pqcren" data-id="${c.id}">이름 수정</button><button class="ghost" data-act="pqcdel" data-id="${c.id}">단원 삭제</button>`:`<button class="ghost" data-act="pqcren" data-id="">단원 이름 정하기</button>`}</div></section>`).join(''):`<p class="empty">아직 단원이 없어요. 단원 추가로 만들어 주세요.</p>`);
 }
 function pqList(){
@@ -487,7 +494,7 @@ function rndView(){
   const pc=[...pqcs.map(c=>({id:c.id,name:c.name,n:pqs.filter(p=>p.c===c.id).length})),{id:'',name:'미분류',n:pqs.filter(p=>picCh(p)==='').length}].filter(x=>x.n>0);
   const box=(k,id,name,n,u)=>`<label class="ck"><input type="checkbox" data-rk="${k}" data-id="${esc(id)}"${rex[k].includes(id)?'':' checked'}> ${esc(name)} <small style="color:var(--mute)">(${n}${u})</small></label>`;
   const grp=(title,k,items)=>items.length?`<div class="ch-h" style="margin-top:14px"><b>${title}</b><span><button class="ghost" data-act="rall" data-k="${k}" data-v="1">전체 선택</button><button class="ghost" data-act="rall" data-k="${k}" data-v="0">전체 해제</button></span></div><div class="row" style="margin-top:8px">${items.join('')}</div>`:'';
-  app.innerHTML=`<div class="bar"><h2>랜덤 20문제</h2><button data-act="menu">돌아가기</button></div>
+  app.innerHTML=`<div class="bar"><h2>랜덤 20문제</h2><button data-act="general">돌아가기</button></div>
   <section class="ch"><p style="margin:0;color:var(--mute)">플래시카드 단원과 그림 퀴즈 단원을 각각 여러 개 골라서 뽑을 수 있어요.</p>`+
   grp('플래시카드 단원','d',ds.map(d=>box('d',d.id,d.name,d.cards.length,'장')))+
   grp('그림 퀴즈 단원','p',pc.map(c=>box('p',c.id,c.name,c.n,'개')))+
@@ -546,6 +553,8 @@ app.addEventListener('click',async e=>{
   else if(a==='menu'){view='menu';render()}
   else if(a==='wawa'){location.href='wawa_imagings.html'}
   else if(a==='os'){location.href='os.html'}
+  else if(a==='wl'){location.href='wl.html'}
+  else if(a==='general'){view='general';render()}
   else if(a==='fc'){view='home';render()}
   else if(a==='merge'){view='merge';render()}
   else if(a==='mallp'){mergePic=t.dataset.v==='1'?picGroups().map(g=>g.id):[];save('fc_mergep',mergePic);render()}
