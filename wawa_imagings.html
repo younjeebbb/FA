@@ -44,14 +44,22 @@ const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const api=async(m,p,b)=>{const r=await fetch(`${DB}/${p}.json`,{method:m,cache:'no-store',headers:b===undefined?{}:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});if(!r.ok)throw new Error('서버 오류 ('+r.status+')');return r.json()};
 const SEC={jb:['JB','기출문제 풀이'],pic:['그림퀴즈','그림 플래시카드'],read:['판독대비','방사선 판독 + 판독문'],ox:['OX 예상문제','플래시카드']};
-let sec=null,tab='study',data={},imgs={},S=null,shuf=false,am='one',clip=null,PG={},forcePick=false,editId=null,note='';
+let sec=null,tab='study',data={},imgs={},S=null,shuf=false,am='one',clip=null,PG={},forcePick=false,editId=null,note='',picOrd='seq',PP={};
 const cur=()=>{try{const v=JSON.parse(localStorage.getItem('fc_cur'));return Number.isInteger(v)?v:null}catch(e){return null}};
 const names=()=>{try{const u=JSON.parse(localStorage.getItem('fc_U'));if(u&&u.length)return u.map((x,i)=>x.name||'이용자 '+(i+1))}catch(e){}return['이용자 1','이용자 2','이용자 3']};
 const uname=()=>{const u=cur();return u===null?'':(names()[u]||'이용자 '+(u+1))};
 async function loadProg(){const u=cur();PG=u===null?{}:(await api('GET',`wawaprog/${u}/jb`).catch(()=>null))||{}}
 function setProg(id,v){PG[id]=v;const u=cur();if(u===null)return;api('PATCH','',{[`wawaprog/${u}/jb/${id}`]:v}).catch(()=>{if(S)S.saveErr=true})}
+async function loadPicProg(){const u=cur();PP=u===null?{}:(await api('GET',`wawaprog/${u}/pic`).catch(()=>null))||{}}
+function recordPic(id,right){
+  const p=PP[id]=PP[id]||{w:0,r:0};right?p.r++:p.w++;
+  const u=cur();if(u===null)return;
+  api('PATCH','',{[`wawaprog/${u}/pic/${id}`]:{w:p.w,r:p.r}}).catch(()=>{if(S)S.saveErr=true});
+}
+const PICORD={seq:'순서대로',shuf:'섞기',wrong:'오답 많은 순'};
+const picItems=L=>picOrd==='shuf'?shuffle(L):picOrd==='wrong'?[...L].sort((a,b)=>((PP[b.id]||{}).w||0)-((PP[a.id]||{}).w||0)):[...L];
 function pickUser(){
-  app.innerHTML=bar()+`<div class="box"><h3 style="margin-top:0">누구로 풀까요?</h3>${names().map((n,i)=>`<button class="big pri" data-u="${i}">${esc(n)}</button>`).join('')}<p class="mute">이용자별로 JB 진도가 따로 저장돼요.</p></div>`;
+  app.innerHTML=bar()+`<div class="box"><h3 style="margin-top:0">누구로 풀까요?</h3>${names().map((n,i)=>`<button class="big pri" data-u="${i}">${esc(n)}</button>`).join('')}<p class="mute">이용자별로 JB 진도와 그림퀴즈 오답 기록이 따로 저장돼요.</p></div>`;
 }
 const shuffle=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
 const norm=s=>String(s).trim().toLowerCase().replace(/\s+/g,'');
@@ -64,7 +72,7 @@ const say=(t,c='')=>{const m=$('#msg');if(m){m.className='msg '+c;m.textContent=
 function bar(){
   return `<div class="row" style="margin-bottom:14px"><b style="font-size:20px;flex:1">${SEC[sec][0]}</b>`+
   [['study',sec==='jb'?'풀기':'학습'],['add','추가'],['list','목록']].map(([t,n])=>`<button class="${tab===t?'pri':''}" data-tab="${t}">${n}</button>`).join('')+
-  `</div>`+(tab==='study'?`<div class="row" style="margin-bottom:12px"><button class="g" data-a="shuf">순서: ${shuf?'섞기':'순서대로'}</button>${sec==='jb'?`<button class="g" data-a="user">이용자: ${esc(uname()||'선택')} (변경)</button><button class="g" data-a="jreset">처음부터 다시 풀기</button>`:''}</div>`:'');
+  `</div>`+(tab==='study'?`<div class="row" style="margin-bottom:12px"><button class="g" data-a="shuf">순서: ${sec==='pic'?PICORD[picOrd]:shuf?'섞기':'순서대로'}</button>${sec==='jb'||sec==='pic'?`<button class="g" data-a="user">이용자: ${esc(uname()||'선택')} (변경)</button>`:''}${sec==='jb'?`<button class="g" data-a="jreset">처음부터 다시 풀기</button>`:''}</div>`:'');
 }
 function menu(){
   app.innerHTML=`<h2 style="margin-top:0">이영상 기말대비</h2>`+Object.entries(SEC).map(([k,[n,d]])=>`<button class="big pri" data-go="${k}">${n}<small>${d}</small></button>`).join('')+`<p><a href="index.html">← 메인페이지로</a></p>`;
@@ -72,20 +80,23 @@ function menu(){
 function study(){
   const L=data[sec];
   if(!L.length){app.innerHTML=bar()+'<p class="mute">아직 문제가 없어요. 추가 탭에서 만들어 주세요.</p>';return}
-  if(sec==='jb'&&(cur()===null||forcePick))return pickUser();
+  if((sec==='jb'||sec==='pic')&&(cur()===null||forcePick))return pickUser();
   if(!S||S.sec!==sec){
-    const items=shuf?shuffle(L):[...L],jb=sec==='jb';
+    const items=sec==='pic'?picItems(L):shuf?shuffle(L):[...L],jb=sec==='jb';
     const q=jb?[...items.filter(x=>!PG[x.id]),...items.filter(x=>PG[x.id]===2)]:[...items];
-    S={sec,items,q,wrong:new Set(jb?items.filter(x=>PG[x.id]===2||PG[x.id]===3).map(x=>x.id):[]),wait:false,lock:false,i:0,flip:false};
+    S={sec,items,q,wrong:new Set(jb?items.filter(x=>PG[x.id]===2||PG[x.id]===3).map(x=>x.id):[]),wait:false,lock:false,i:0,flip:false,sr:0,sw:0,end:false};
   }
   sec==='jb'?quiz():flash();
 }
 function flash(){
-  const x=S.items[S.i],b=S.flip,im=`<img data-im="${x.id}" alt="">`;
-  const front=sec==='pic'?im:sec==='read'?im+(x.t?`<div>${esc(x.t)}</div>`:''):`<div>${esc(x.q)}</div>`;
-  const back=sec==='pic'?`<div>${esc(x.a)}</div>`:sec==='read'?im+`<div>${esc(x.a)}</div>`:`<div><b>답: ${esc(x.v)}</b>${x.a?'\n'+esc(x.a):''}</div>`;
-  app.innerHTML=bar()+`<div class="card ${b?'b':''}" data-a="flip" tabindex="0" role="button" aria-label="카드 뒤집기">${b?back:front}</div>
-  <div class="row" style="margin-top:12px;justify-content:space-between"><button data-a="prev"${S.i?'':' disabled'}>← 이전</button><span class="mute">${S.i+1} / ${S.items.length} · 카드를 누르면 뒤집혀요</span><button data-a="next"${S.i<S.items.length-1?'':' disabled'}>다음 →</button></div>`;
+  if(S.end){app.innerHTML=bar()+`<div class="box"><h3 style="margin-top:0">끝!</h3><p>이번에 맞힌 카드 ${S.sr}장, 틀린 카드 ${S.sw}장이에요.</p><p class="mute">위의 순서 버튼을 '오답 많은 순'으로 바꾸면 많이 틀린 카드부터 볼 수 있어요.</p><button class="pri" data-a="picagain">다시 보기</button></div>`;return}
+  const x=S.items[S.i],b=S.flip,im=`<img data-im="${x.id}" alt="">`,pic=sec==='pic',pp=PP[x.id]||{w:0,r:0};
+  const front=pic?(x.q?`<div>${esc(x.q)}</div>`:'')+im:sec==='read'?im+(x.t?`<div>${esc(x.t)}</div>`:''):`<div>${esc(x.q)}</div>`;
+  const back=pic?(x.q?`<div class="mute">${esc(x.q)}</div>`:'')+`<div>${esc(x.a)}</div>`:sec==='read'?im+`<div>${esc(x.a)}</div>`:`<div><b>답: ${esc(x.v)}</b>${x.a?'\n'+esc(x.a):''}</div>`;
+  const badge=pic?`<div class="mute" style="margin-bottom:8px">내 오답 ${pp.w}회${S.saveErr?' · ⚠ 기록 저장 실패(인터넷을 확인해 주세요)':''}</div>`:'';
+  app.innerHTML=bar()+`<div class="card ${b?'b':''}" data-a="flip" tabindex="0" role="button" aria-label="카드 뒤집기">${badge}${b?back:front}</div>`+
+  (pic&&b?`<div class="row" style="margin-top:12px"><button class="pri" data-a="pr" data-r="1">맞혔어요</button><button data-a="pr" data-r="0">틀렸어요</button></div>`:'')+
+  `<div class="row" style="margin-top:12px;justify-content:space-between"><button data-a="prev"${S.i?'':' disabled'}>← 이전</button><span class="mute">${S.i+1} / ${S.items.length} · 카드를 누르면 뒤집혀요</span><button data-a="next"${S.i<S.items.length-1?'':' disabled'}>다음 →</button></div>`;
 }
 function quiz(){
   const tot=S.items.length,left=S.q.length;
@@ -230,7 +241,7 @@ function autoMC(){
 }
 function addForm(){
   clip=null;
-  const ed=editId&&sec==='jb'?(data.jb||[]).find(x=>x.id===editId):null;
+  const ed=editId&&(sec==='jb'||sec==='pic')?(data[sec]||[]).find(x=>x.id===editId):null;
   if(editId&&!ed)editId=null;
   const bulkOK=(sec==='jb'||sec==='ox')&&!ed;
   const tabs=bulkOK?`<div class="row" style="margin-bottom:12px"><button class="${am==='one'?'pri':''}" data-am="one">한 개씩</button><button class="${am==='bulk'?'pri':''}" data-am="bulk">붙여넣기</button></div>`:'';
@@ -247,19 +258,20 @@ function addForm(){
     <div id="mcb"><label>보기 (비워도 돼요)</label>${[1,2,3,4,5].map(n=>`<input type="text" class="op" placeholder="${n}번 보기" style="margin-bottom:6px">`).join('')}
     <label>정답 번호 (여러 개 체크 가능)</label><div class="row">${[1,2,3,4,5].map(n=>`<label class="ck" style="margin:0"><input type="checkbox" class="cn" value="${n}"> ${n}번</label>`).join('')}</div></div>
     <div id="sab" hidden><label for="sa2">정답 (정답이 여러 개면 / 로 구분)</label><input type="text" id="sa2"></div>`,
-    pic:`${im}<label for="a">정답</label><textarea id="a"></textarea>`,
+    pic:`${im}${ed?`<div class="row" style="margin-top:8px"><img data-im="${ed.id}" alt="" style="height:64px;border-radius:6px"><span class="mute">사진은 그대로 두거나 새로 올려서 바꿀 수 있어요.</span></div>`:''}<label for="q">문제 글 (선택, 그림과 함께 앞면에 나와요)</label><textarea id="q" style="min-height:70px"></textarea><label for="a">정답</label><textarea id="a"></textarea>`,
     read:`${im}<label for="t">제목 (선택, 앞면에 같이 보여요)</label><input type="text" id="t"><label for="a">판독문</label><textarea id="a" style="min-height:200px"></textarea>`,
     ox:`<label for="q">문장</label><textarea id="q"></textarea><label for="v">정답</label><select id="v"><option>O</option><option>X</option></select><label for="a">해설 (선택)</label><textarea id="a"></textarea>`
   }[sec];
   app.innerHTML=bar()+`<div class="box">${ed?'<div class="mute" style="margin-bottom:8px">문제를 수정하는 중이에요. 사진을 바꾸려면 새로 올리거나 붙여넣고, 그대로 두면 기존 사진이 유지돼요.</div>':''}${tabs}${f}<div class="msg" id="msg"></div><div class="row"><button class="pri" data-a="save">${ed?'수정 저장':'저장'}</button>${ed?'<button class="g" data-a="cancel">수정 취소</button>':''}</div></div>`;
-  if(ed){
+  if(ed&&sec==='pic'){$('#q').value=ed.q||'';$('#a').value=ed.a||''}
+  else if(ed){
     $('#ty').value=ed.type;$('#mcb').hidden=ed.type!=='mc';$('#sab').hidden=ed.type==='mc';$('#q').value=ed.q||'';
     if(ed.type==='mc'){document.querySelectorAll('.op').forEach((e,i)=>e.value=(ed.op||[])[i]||'');const a=(ed.ans||'').split(',');document.querySelectorAll('.cn').forEach(e=>{e.checked=a.includes(e.value)})}
     else $('#sa2').value=ed.ans||'';
   }
 }
 async function save(){
-  const g=id=>(($('#'+id)||{}).value||'').trim(),file=clip||($('#f')||{files:[]}).files[0],ed=editId&&sec==='jb'?data.jb.find(x=>x.id===editId):null,rm=!!(ed&&$('#rmimg')&&$('#rmimg').checked),rec={o:ed?ed.o:Date.now()};
+  const g=id=>(($('#'+id)||{}).value||'').trim(),file=clip||($('#f')||{files:[]}).files[0],ed=editId&&(sec==='jb'||sec==='pic')?data[sec].find(x=>x.id===editId):null,rm=!!(ed&&$('#rmimg')&&$('#rmimg').checked),rec={o:ed?ed.o:Date.now()};
   if(sec==='jb'){
     rec.q=g('q');rec.type=g('ty');
     if(!rec.q&&!file&&!(ed&&ed.im&&!rm))return say('문제를 입력하거나 사진을 올려 주세요.','no');
@@ -269,20 +281,20 @@ async function save(){
       rec.ans=c.join(',');rec.op=[...document.querySelectorAll('.op')].map(e=>e.value.trim());
     }else{rec.ans=g('sa2');if(!rec.ans)return say('정답을 입력해 주세요.','no')}
   }else if(sec==='ox'){rec.q=g('q');rec.v=g('v');rec.a=g('a');if(!rec.q)return say('문장을 입력해 주세요.','no')}
-  else{rec.a=g('a');if(sec==='read')rec.t=g('t');if(!file||!rec.a)return say('사진과 '+(sec==='read'?'판독문':'정답')+'을 모두 입력해 주세요.','no')}
+  else{rec.a=g('a');if(sec==='read')rec.t=g('t');if(sec==='pic')rec.q=g('q');if((!file&&!(ed&&ed.im))||!rec.a)return say('사진과 '+(sec==='read'?'판독문':'정답')+'을 모두 입력해 주세요.','no')}
   rec.im=file?true:ed?(rm?false:!!ed.im):false;
   const id=ed?ed.id:'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),m={['wawa/'+sec+'/'+id]:rec};
   say('저장 중…');
   if(file){imgs[id]=await resize(file);m['wawaimg/'+id]=imgs[id]}
   else if(ed&&rm){m['wawaimg/'+id]=null;imgs[id]=null}
   await api('PATCH','',m);
-  if(ed){data.jb=data.jb.map(x=>x.id===id?{id,...rec}:x);editId=null;S=null;note='문제를 수정했어요.';tab='list';render();return}
+  if(ed){data[sec]=data[sec].map(x=>x.id===id?{id,...rec}:x);editId=null;S=null;note='문제를 수정했어요.';tab='list';render();return}
   data[sec].push({id,...rec});S=null;addForm();say('저장했어요. 이어서 추가할 수 있어요.','ok');
 }
-const label=x=>(sec==='pic'?x.a:sec==='read'?(x.t||x.a):(x.q||'(사진 문제)'))||'';
+const label=x=>(sec==='pic'?(x.q?x.q+' → ':'')+x.a:sec==='read'?(x.t||x.a):(x.q||'(사진 문제)'))||'';
 function listView(){
   const nt=note;note='';
-  app.innerHTML=bar()+(nt?`<p class="msg ok">${esc(nt)}</p>`:'')+(data[sec].length?data[sec].map((x,n)=>`<div class="box row"><span style="flex:1;white-space:pre-wrap">${n+1}. ${esc(label(x).slice(0,60))}</span>${sec==='jb'?`<button class="g" data-a="edit" data-id="${x.id}">수정</button>`:''}<button class="g" data-a="del" data-id="${x.id}">삭제</button></div>`).join(''):'<p class="mute">비어 있어요.</p>');
+  app.innerHTML=bar()+(nt?`<p class="msg ok">${esc(nt)}</p>`:'')+(data[sec].length?data[sec].map((x,n)=>`<div class="box row"><span style="flex:1;white-space:pre-wrap">${n+1}. ${esc(label(x).slice(0,60))}${sec==='pic'?` <span class="mute">내 오답 ${(PP[x.id]||{}).w||0}회</span>`:''}</span>${sec==='jb'||sec==='pic'?`<button class="g" data-a="edit" data-id="${x.id}">수정</button>`:''}<button class="g" data-a="del" data-id="${x.id}">삭제</button></div>`).join(''):'<p class="mute">비어 있어요.</p>');
 }
 function render(){
   $('#back').hidden=!sec;
@@ -293,7 +305,7 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-go],[data-tab],[data-a],[data-am],[data-u]');if(!t)return;
   const d=t.dataset;
   try{
-    if(d.go){sec=d.go;tab='study';editId=null;S=null;app.innerHTML='<p class="mute">불러오는 중…</p>';await load(sec);if(sec==='jb')await loadProg();render()}
+    if(d.go){sec=d.go;tab='study';editId=null;S=null;app.innerHTML='<p class="mute">불러오는 중…</p>';await load(sec);if(sec==='jb')await loadProg();else if(sec==='pic')await loadPicProg();render()}
     else if(d.tab){tab=d.tab;editId=null;S=null;render()}
     else if(d.a==='edit'){editId=d.id;tab='add';am='one';S=null;render()}
     else if(d.a==='cancel'){editId=null;tab='list';render()}
@@ -309,14 +321,16 @@ document.addEventListener('click',async e=>{
     else if(d.a==='flip'){S.flip=!S.flip;render()}
     else if(d.a==='prev'){S.i--;S.flip=false;render()}
     else if(d.a==='next'){S.i++;S.flip=false;render()}
-    else if(d.a==='shuf'){shuf=!shuf;S=null;render()}
+    else if(d.a==='shuf'){if(sec==='pic')picOrd={seq:'shuf',shuf:'wrong',wrong:'seq'}[picOrd];else shuf=!shuf;S=null;render()}
+    else if(d.a==='pr'){const x=S.items[S.i],ok=d.r==='1';recordPic(x.id,ok);ok?S.sr++:S.sw++;if(S.i<S.items.length-1){S.i++;S.flip=false}else S.end=true;render()}
+    else if(d.a==='picagain'){S=null;render()}
     else if(d.a==='jreset'){
       if(S&&S.q&&S.q.length&&Object.keys(PG).length&&!confirm('저장된 내 진도를 지우고 처음부터 다시 풀까요?'))return;
       PG={};const u=cur();if(u!==null)await api('PATCH','',{[`wawaprog/${u}/jb`]:null});
       S=null;render();
     }
     else if(d.a==='user'){forcePick=true;render()}
-    else if(d.u!==undefined){localStorage.setItem('fc_cur',JSON.stringify(+d.u));forcePick=false;await loadProg();S=null;render()}
+    else if(d.u!==undefined){localStorage.setItem('fc_cur',JSON.stringify(+d.u));forcePick=false;await loadProg();await loadPicProg();S=null;render()}
     else if(d.a==='check')check();
     else if(d.a==='dunno'){if(!S.wait&&!S.lock)showWrong(S.q[0],true)}
     else if(d.a==='jok'){if(S.wait&&!S.dunno){const x=S.q[0];setProg(x.id,S.newWrong?1:3);if(S.newWrong)S.wrong.delete(x.id);S.q.shift();S.wait=false;render()}}
