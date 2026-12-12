@@ -50,7 +50,7 @@ const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const api=async(m,p,b)=>{const r=await fetch(`${DB}/${p}.json`,{method:m,cache:'no-store',headers:b===undefined?{}:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});if(!r.ok)throw new Error('서버 오류 ('+r.status+')');return r.json()};
 const SEC={jb:['JB','기출문제 풀이'],pic:['그림퀴즈','그림 플래시카드'],read:['판독대비','방사선 판독 + 판독문'],ox:['OX 예상문제','플래시카드']};
-let sec=null,tab='study',data={},imgs={},S=null,shuf=false,am='one',clip=null,PG={},forcePick=false,editId=null,note='',picOrd='seq',PP={};
+let sec=null,tab='study',data={},imgs={},S=null,shuf=false,am='one',clip=null,PG={},forcePick=false,editId=null,note='',picOrd='seq',PP={},clip2=null;
 const cur=()=>{try{const v=JSON.parse(localStorage.getItem('fc_cur'));return Number.isInteger(v)?v:null}catch(e){return null}};
 const names=()=>{try{const u=JSON.parse(localStorage.getItem('fc_U'));if(u&&u.length)return u.map((x,i)=>x.name||'이용자 '+(i+1))}catch(e){}return['이용자 1','이용자 2','이용자 3']};
 const uname=()=>{const u=cur();return u===null?'':(names()[u]||'이용자 '+(u+1))};
@@ -98,11 +98,11 @@ function flash(){
   if(S.end){app.innerHTML=bar()+`<div class="box"><h3 style="margin-top:0">끝!</h3><p>이번에 맞힌 카드 ${S.sr}장, 틀린 카드 ${S.sw}장이에요.</p><p class="mute">위의 순서 버튼을 '오답 많은 순'으로 바꾸면 많이 틀린 카드부터 볼 수 있어요.</p><button class="pri" data-a="picagain">다시 보기</button></div>`;return}
   const x=S.items[S.i],b=S.flip,im=`<img data-im="${x.id}" alt="">`,pic=sec==='pic',pp=PP[x.id]||{w:0,r:0};
   const front=pic?(x.q?`<div>${esc(x.q)}</div>`:'')+im:sec==='read'?im+(x.t?`<div>${esc(x.t)}</div>`:''):`<div>${esc(x.q)}</div>`;
-  const back=pic?(x.q?`<div class="mute">${esc(x.q)}</div>`:'')+`<div>${esc(x.a)}</div>`:sec==='read'?im+`<div>${esc(x.a)}</div>`:`<div><b>답: ${esc(x.v)}</b>${x.a?'\n'+esc(x.a):''}</div>`;
+  const back=pic?(x.q?`<div class="mute">${esc(x.q)}</div>`:'')+`<div>${esc(x.a)}</div>`:sec==='read'?im+(x.ia?`<div class="mute" style="margin-top:8px">해설 사진</div><img data-im="${x.id}_a" alt="">`:'')+`<div>${esc(x.a)}</div>`:`<div><b>답: ${esc(x.v)}</b>${x.a?'\n'+esc(x.a):''}</div>`;
   const badge=pic?`<div class="mute" style="margin-bottom:8px">내 오답 ${pp.w}회${S.saveErr?' · ⚠ 기록 저장 실패(인터넷을 확인해 주세요)':''}</div>`:'';
   app.innerHTML=bar()+`<div class="card ${b?'b':''}" data-a="flip" tabindex="0" role="button" aria-label="카드 뒤집기">${badge}${b?back:front}</div>`+
   (pic&&b?`<div class="row" style="margin-top:12px"><button class="pri" data-a="pr" data-r="1">맞혔어요</button><button data-a="pr" data-r="0">틀렸어요</button></div>`:'')+
-  `<div class="row" style="margin-top:12px;justify-content:space-between"><button data-a="prev"${S.i?'':' disabled'}>← 이전</button><span class="mute">${S.i+1} / ${S.items.length} · 카드를 누르면 뒤집혀요</span><button data-a="next"${S.i<S.items.length-1?'':' disabled'}>다음 →</button></div>`+(pic||sec==='read'?`<div class="row" style="margin-top:8px"><button class="g" data-a="zoom">🔍 사진 확대</button></div>`:'');
+  `<div class="row" style="margin-top:12px;justify-content:space-between"><button data-a="prev"${S.i?'':' disabled'}>← 이전</button><span class="mute">${S.i+1} / ${S.items.length} · 카드를 누르면 뒤집혀요</span><button data-a="next"${S.i<S.items.length-1?'':' disabled'}>다음 →</button></div>`+(pic||sec==='read'?`<div class="row" style="margin-top:8px"><button class="g" data-a="zoom">🔍 사진 확대</button>${sec==='read'&&b&&x.ia?'<button class="g" data-a="zoom2">🔍 해설 사진 확대</button>':''}</div>`:'');
 }
 function quiz(){
   const tot=S.items.length,left=S.q.length;
@@ -195,6 +195,7 @@ async function bsave(){
   data[sec].push(...add);S=null;addForm();
   say(`${add.length}문제를 저장했어요.`+(r.skip?` (${r.skip}개는 건너뜀)`:''),'ok');
 }
+function setClip2(b){clip2=b;const f=$('#f2'),p=$('#pv2');if(f)f.value='';if(p){p.src=URL.createObjectURL(b);p.style.display='block'}say('해설 사진이 들어갔어요.','ok')}
 function setClip(b){clip=b;const f=$('#f'),p=$('#pv');if(f)f.value='';if(p){p.src=URL.createObjectURL(b);p.style.display='block'}say('붙여넣은 사진이 들어갔어요.','ok')}
 const HELP={
   jb:`객관식 (문제 → 보기 → 정답, 정답은 번호 여러 개 가능)
@@ -246,8 +247,8 @@ function autoMC(){
   return true;
 }
 function addForm(){
-  clip=null;
-  const ed=editId&&(sec==='jb'||sec==='pic')?(data[sec]||[]).find(x=>x.id===editId):null;
+  clip=null;clip2=null;
+  const ed=editId&&(sec==='jb'||sec==='pic'||sec==='read')?(data[sec]||[]).find(x=>x.id===editId):null;
   if(editId&&!ed)editId=null;
   const bulkOK=(sec==='jb'||sec==='ox')&&!ed;
   const tabs=bulkOK?`<div class="row" style="margin-bottom:12px"><button class="${am==='one'?'pri':''}" data-am="one">한 개씩</button><button class="${am==='bulk'?'pri':''}" data-am="bulk">붙여넣기</button></div>`:'';
@@ -265,11 +266,13 @@ function addForm(){
     <label>정답 번호 (여러 개 체크 가능)</label><div class="row">${[1,2,3,4,5].map(n=>`<label class="ck" style="margin:0"><input type="checkbox" class="cn" value="${n}"> ${n}번</label>`).join('')}</div></div>
     <div id="sab" hidden><label for="sa2">정답 (정답이 여러 개면 / 로 구분)</label><input type="text" id="sa2"></div>`,
     pic:`${im}${ed?`<div class="row" style="margin-top:8px"><img data-im="${ed.id}" alt="" style="height:64px;border-radius:6px"><span class="mute">사진은 그대로 두거나 새로 올려서 바꿀 수 있어요.</span></div>`:''}<label for="q">문제 글 (선택, 그림과 함께 앞면에 나와요)</label><textarea id="q" style="min-height:70px"></textarea><label for="a">정답</label><textarea id="a"></textarea>`,
-    read:`${im}<label for="t">제목 (선택, 앞면에 같이 보여요)</label><input type="text" id="t"><label for="a">판독문</label><textarea id="a" style="min-height:200px"></textarea>`,
+    read:`${im}${ed?`<div class="row" style="margin-top:8px"><img data-im="${ed.id}" alt="" style="height:64px;border-radius:6px"><span class="mute">사진은 그대로 두거나 새로 올려서 바꿀 수 있어요.</span></div>`:''}<label for="t">제목 (선택, 앞면에 같이 보여요)</label><input type="text" id="t"><label for="a">판독문 (해설)</label><textarea id="a" style="min-height:200px"></textarea>
+    <label>해설 사진 (선택)</label><input type="file" id="f2" accept="image/*"><div class="row" style="margin-top:6px"><button type="button" data-a="clip2">클립보드 사진 붙여넣기</button><img id="pv2" alt="" style="height:48px;display:none;border-radius:6px"></div><div class="mute">판독문 칸에서 ⌘/Ctrl+V를 눌러도 해설 사진으로 들어가요.</div>${ed&&ed.ia?`<div class="row" style="margin-top:8px"><img data-im="${ed.id}_a" alt="" style="height:64px;border-radius:6px"><label class="ck" style="margin:0"><input type="checkbox" id="rmimg2"> 기존 해설 사진 삭제</label></div>`:''}`,
     ox:`<label for="q">문장</label><textarea id="q"></textarea><label for="v">정답</label><select id="v"><option>O</option><option>X</option></select><label for="a">해설 (선택)</label><textarea id="a"></textarea>`
   }[sec];
   app.innerHTML=bar()+`<div class="box">${ed?'<div class="mute" style="margin-bottom:8px">문제를 수정하는 중이에요. 사진을 바꾸려면 새로 올리거나 붙여넣고, 그대로 두면 기존 사진이 유지돼요.</div>':''}${tabs}${f}<div class="msg" id="msg"></div><div class="row"><button class="pri" data-a="save">${ed?'수정 저장':'저장'}</button>${ed?'<button class="g" data-a="cancel">수정 취소</button>':''}</div></div>`;
   if(ed&&sec==='pic'){$('#q').value=ed.q||'';$('#a').value=ed.a||''}
+  else if(ed&&sec==='read'){$('#t').value=ed.t||'';$('#a').value=ed.a||''}
   else if(ed){
     $('#ty').value=ed.type;$('#mcb').hidden=ed.type!=='mc';$('#sab').hidden=ed.type==='mc';$('#q').value=ed.q||'';
     if(ed.type==='mc'){document.querySelectorAll('.op').forEach((e,i)=>e.value=(ed.op||[])[i]||'');const a=(ed.ans||'').split(',');document.querySelectorAll('.cn').forEach(e=>{e.checked=a.includes(e.value)})}
@@ -277,7 +280,7 @@ function addForm(){
   }
 }
 async function save(){
-  const g=id=>(($('#'+id)||{}).value||'').trim(),file=clip||($('#f')||{files:[]}).files[0],ed=editId&&(sec==='jb'||sec==='pic')?data[sec].find(x=>x.id===editId):null,rm=!!(ed&&$('#rmimg')&&$('#rmimg').checked),rec={o:ed?ed.o:Date.now()};
+  const g=id=>(($('#'+id)||{}).value||'').trim(),file=clip||($('#f')||{files:[]}).files[0],ed=editId&&(sec==='jb'||sec==='pic'||sec==='read')?data[sec].find(x=>x.id===editId):null,rm=!!(ed&&$('#rmimg')&&$('#rmimg').checked),rec={o:ed?ed.o:Date.now()};
   if(sec==='jb'){
     rec.q=g('q');rec.type=g('ty');
     if(!rec.q&&!file&&!(ed&&ed.im&&!rm))return say('문제를 입력하거나 사진을 올려 주세요.','no');
@@ -288,11 +291,15 @@ async function save(){
     }else{rec.ans=g('sa2');if(!rec.ans)return say('정답을 입력해 주세요.','no')}
   }else if(sec==='ox'){rec.q=g('q');rec.v=g('v');rec.a=g('a');if(!rec.q)return say('문장을 입력해 주세요.','no')}
   else{rec.a=g('a');if(sec==='read')rec.t=g('t');if(sec==='pic')rec.q=g('q');if((!file&&!(ed&&ed.im))||!rec.a)return say('사진과 '+(sec==='read'?'판독문':'정답')+'을 모두 입력해 주세요.','no')}
+  const file2=sec==='read'?(clip2||($('#f2')||{files:[]}).files[0]):null,rm2=!!(ed&&sec==='read'&&$('#rmimg2')&&$('#rmimg2').checked);
+  if(sec==='read')rec.ia=file2?true:ed?(rm2?false:!!ed.ia):false;
   rec.im=file?true:ed?(rm?false:!!ed.im):false;
   const id=ed?ed.id:'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),m={['wawa/'+sec+'/'+id]:rec};
   say('저장 중…');
   if(file){imgs[id]=await resize(file);m['wawaimg/'+id]=imgs[id]}
   else if(ed&&rm){m['wawaimg/'+id]=null;imgs[id]=null}
+  if(file2){imgs[id+'_a']=await resize(file2);m['wawaimg/'+id+'_a']=imgs[id+'_a']}
+  else if(ed&&rm2){m['wawaimg/'+id+'_a']=null;imgs[id+'_a']=null}
   await api('PATCH','',m);
   if(ed){data[sec]=data[sec].map(x=>x.id===id?{id,...rec}:x);editId=null;S=null;note='문제를 수정했어요.';tab='list';render();return}
   data[sec].push({id,...rec});S=null;addForm();say('저장했어요. 이어서 추가할 수 있어요.','ok');
@@ -300,7 +307,7 @@ async function save(){
 const label=x=>(sec==='pic'?(x.q?x.q+' → ':'')+x.a:sec==='read'?(x.t||x.a):(x.q||'(사진 문제)'))||'';
 function listView(){
   const nt=note;note='';
-  app.innerHTML=bar()+(nt?`<p class="msg ok">${esc(nt)}</p>`:'')+(data[sec].length?data[sec].map((x,n)=>`<div class="box row"><span style="flex:1;white-space:pre-wrap">${n+1}. ${esc(label(x).slice(0,60))}${sec==='pic'?` <span class="mute">내 오답 ${(PP[x.id]||{}).w||0}회</span>`:''}</span>${sec==='jb'||sec==='pic'?`<button class="g" data-a="edit" data-id="${x.id}">수정</button>`:''}<button class="g" data-a="del" data-id="${x.id}">삭제</button></div>`).join(''):'<p class="mute">비어 있어요.</p>');
+  app.innerHTML=bar()+(nt?`<p class="msg ok">${esc(nt)}</p>`:'')+(data[sec].length?data[sec].map((x,n)=>`<div class="box row"><span style="flex:1;white-space:pre-wrap">${n+1}. ${esc(label(x).slice(0,60))}${sec==='pic'?` <span class="mute">내 오답 ${(PP[x.id]||{}).w||0}회</span>`:''}</span>${sec==='jb'||sec==='pic'||sec==='read'?`<button class="g" data-a="edit" data-id="${x.id}">수정</button>`:''}<button class="g" data-a="del" data-id="${x.id}">삭제</button></div>`).join(''):'<p class="mute">비어 있어요.</p>');
 }
 function render(){
   $('#back').hidden=!sec;
@@ -358,11 +365,11 @@ document.addEventListener('click',async e=>{
     else if(d.am){am=d.am;render()}
     else if(d.a==='bsave')await bsave();
     else if(d.a==='split'){if(!autoMC())say('문제 안에서 보기(① ② … 또는 1) 2) …)를 찾지 못했어요.','no')}
-    else if(d.a==='clip'){
+    else if(d.a==='clip'||d.a==='clip2'){
       if(!navigator.clipboard||!navigator.clipboard.read)return alert('이 브라우저에서는 붙여넣기 버튼을 쓸 수 없어요. 사진 선택으로 올려 주세요.');
       let b=null;for(const it of await navigator.clipboard.read()){const ty=it.types.find(x=>x.startsWith('image/'));if(ty){b=await it.getType(ty);break}}
       if(!b)return say('클립보드에 사진이 없어요. 사진을 복사한 뒤 다시 눌러 주세요.','no');
-      setClip(b);
+      d.a==='clip2'?setClip2(b):setClip(b);
     }
     else if(d.a==='flip'){S.flip=!S.flip;render()}
     else if(d.a==='prev'){S.i--;S.flip=false;render()}
@@ -371,6 +378,7 @@ document.addEventListener('click',async e=>{
     else if(d.a==='pr'){const x=S.items[S.i],ok=d.r==='1';recordPic(x.id,ok);ok?S.sr++:S.sw++;if(S.i<S.items.length-1){S.i++;S.flip=false}else S.end=true;render()}
     else if(d.a==='picagain'){S=null;render()}
     else if(d.a==='zoom'){zOpen(S.items[S.i].id)}
+    else if(d.a==='zoom2'){zOpen(S.items[S.i].id+'_a')}
     else if(d.a==='jreset'){
       if(S&&S.q&&S.q.length&&Object.keys(PG).length&&!confirm('저장된 내 진도를 지우고 처음부터 다시 풀까요?'))return;
       PG={};const u=cur();if(u!==null)await api('PATCH','',{[`wawaprog/${u}/jb`]:null});
@@ -383,7 +391,7 @@ document.addEventListener('click',async e=>{
     else if(d.a==='jok'){if(S.wait&&!S.dunno){const x=S.q[0];setProg(x.id,S.newWrong?1:3);if(S.newWrong)S.wrong.delete(x.id);S.q.shift();S.wait=false;render()}}
     else if(d.a==='jnext'){if(S.wait)nextQ()}
     else if(d.a==='save')await save();
-    else if(d.a==='del'&&confirm('삭제할까요?')){await api('PATCH','',{['wawa/'+sec+'/'+d.id]:null,['wawaimg/'+d.id]:null});data[sec]=data[sec].filter(x=>x.id!==d.id);S=null;render()}
+    else if(d.a==='del'&&confirm('삭제할까요?')){await api('PATCH','',{['wawa/'+sec+'/'+d.id]:null,['wawaimg/'+d.id]:null,['wawaimg/'+d.id+'_a']:null});data[sec]=data[sec].filter(x=>x.id!==d.id);S=null;render()}
   }catch(err){alert(err.message)}
 });
 document.addEventListener('input',e=>{if(e.target.id==='bulk')bulkPreview()});
@@ -391,9 +399,9 @@ document.addEventListener('paste',e=>{if(e.target&&e.target.id==='q'&&sec==='jb'
 document.addEventListener('paste',e=>{
   if(!sec||tab!=='add'||$('#bulk'))return;
   const it=[...((e.clipboardData||{}).items||[])].find(i=>i.type.startsWith('image/')),f=it&&it.getAsFile();
-  if(f){e.preventDefault();setClip(f)}
+  if(f){e.preventDefault();if(sec==='read'&&e.target&&(e.target.id==='a'||e.target.id==='f2'))setClip2(f);else setClip(f)}
 });
-document.addEventListener('change',e=>{if(e.target.id==='f'){clip=null;const p=$('#pv');if(p)p.style.display='none'}if(e.target.id==='ty'){$('#mcb').hidden=e.target.value!=='mc';$('#sab').hidden=e.target.value==='mc'}});
+document.addEventListener('change',e=>{if(e.target.id==='f2'){clip2=null;const p=$('#pv2');if(p)p.style.display='none'}if(e.target.id==='f'){clip=null;const p=$('#pv');if(p)p.style.display='none'}if(e.target.id==='ty'){$('#mcb').hidden=e.target.value!=='mc';$('#sab').hidden=e.target.value==='mc'}});
 document.addEventListener('keydown',e=>{
   if(sec==='jb'&&tab==='study'&&S&&S.wait&&e.key==='Enter'){e.preventDefault();return nextQ()}
   if(e.target.id==='sa'&&e.key==='Enter')return check();
